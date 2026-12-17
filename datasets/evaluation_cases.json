@@ -1,0 +1,6 @@
+[
+  {"name":"pool pressure transfer", "query":"Database connection pool exhausted active max_connections replica", "expected_source":"DEMO-1001"},
+  {"name":"stale signing keys", "query":"JWT verification unknown key rotation signing verifier", "expected_source":"DEMO-1004"},
+  {"name":"poison message retries", "query":"consumer_lag queue poison messages retries", "expected_source":"DEMO-1005"},
+  {"name":"unseen DNS failure", "query":"NXDOMAIN DNS authoritative nameserver SERVFAIL", "expected_source":null}
+]
