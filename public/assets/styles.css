@@ -1673,6 +1673,7 @@ input, textarea, select {
   background: var(--bg);
   color: var(--text);
   width: 100%;
+  max-width: 100%;
   padding: 11px 13px;
   margin-top: 7px;
   min-width: 0;
@@ -1891,19 +1892,21 @@ dialog::backdrop {
   nav a i { font-size: 20px; }
   .shell { margin-left: 70px; }
   .stats-grid { grid-template-columns: 1fr 1fr; }
-  .detail-grid { grid-template-columns: 1fr; }
+  .detail-grid { grid-template-columns: minmax(0, 1fr); }
   .detail-grid > aside { grid-row: 2; }
-  .two-col { grid-template-columns: 1fr; }
-  .dataset-grid { grid-template-columns: 1fr; }
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+  .dataset-grid { grid-template-columns: minmax(0, 1fr); }
   .page-head { align-items: flex-start; flex-wrap: wrap; }
   .topbar { height: 62px; padding: 0 18px; }
 }
 
 @media (max-width: 600px) {
   main { padding: 18px 14px; }
-  .topbar { padding: 0 14px; }
+  .topbar { padding: 0 12px; gap: 8px; }
+  .topbar > div:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar > div:first-child > .muted, .separator { display: none; }
-  .bento-overview { grid-template-columns: 1fr; }
+  .top-actions { gap: 8px; flex-shrink: 0; }
+  .bento-overview { grid-template-columns: minmax(0, 1fr); }
   .hero { grid-column: span 1; padding: 20px; }
   .hero-top { flex-direction: column; }
   .hero-metric { text-align: left; }
@@ -1911,11 +1914,12 @@ dialog::backdrop {
   .stat { padding: 14px; }
   .stat strong { font-size: 24px; }
   .stat-icon { display: none; }
-  .memory-grid { grid-template-columns: 1fr; }
+  .memory-grid { grid-template-columns: minmax(0, 1fr); }
   .filter-bar { padding: 14px; }
   .search { min-width: 0; width: 100%; }
   .compare-select { display: block; }
   .compare-select .button { margin-top: 14px; }
+  .compare-grid p, .compare-grid li, .compare-grid .mono { overflow-wrap: anywhere; }
   .demo-callout { display: block; padding: 18px; }
   .demo-callout .button { margin-top: 14px; }
   .content-panel { padding: 18px; }
@@ -1924,7 +1928,7 @@ dialog::backdrop {
   .form-grid label { margin: 7px 0; }
   footer { padding: 0 14px 20px; }
   footer span:last-child { display: none; }
-  .chip { max-width: 215px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { max-width: 155px; font-size: 10px; padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #toast { right: 14px; left: 84px; bottom: 14px; }
 }
 
