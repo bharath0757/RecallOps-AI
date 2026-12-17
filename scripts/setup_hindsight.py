@@ -1,67 +1,49 @@
-"""Provision the configured bank; optionally import explicitly synthetic demo data.
-
-Usage: python scripts/setup_hindsight.py [--import-demo]
-Requires requirements-hindsight.txt and MEMORY_PROVIDER=hindsight in environment/.env.
-"""
+"""Provision live bank or optionally seed the dedicated synthetic demo bank."""
 
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.app.config import Settings
 from backend.app.memory import HindsightMemory
-from backend.app.store import Store
+from backend.app.store import Conflict, Store
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--import-demo",
-        action="store_true",
-        help="Write synthetic incidents to the app database and configured Hindsight bank",
-    )
+    parser.add_argument("--import-demo", action="store_true")
     args = parser.parse_args()
     settings = Settings.from_env()
     if settings.memory_provider != "hindsight":
         parser.error("Set MEMORY_PROVIDER=hindsight first")
+    if args.import_demo:
+        settings = replace(settings, bank=settings.demo_bank)
     memory = HindsightMemory(settings)
-    with memory.client() as client:
-        client.create_bank(
-            bank_id=settings.bank,
-            name="RecallOps incident experience",
-            mission="Remember engineer-reported incident causes, verified fixes and failed attempts. Preserve uncertainty and provenance.",
-        )
     print(json.dumps(memory.health()))
     if args.import_demo:
-        store = Store(settings.database)
-        rows = json.loads(Path("datasets/historical_incidents.json").read_text())
-        for row in rows:
-            try:
-                store.get(row["id"])
-            except KeyError:
-                store.create(row["incident"], row["id"])
-                if row["feedback"]:
-                    store.feedback(row["id"], {**row["feedback"], "version": 1})
-        for item in store.memories():
-            state = memory.retain(item)
-            store.sync_result(item["incident_id"], state, content=item["content"])
+        store = Store(settings.database, settings.database_url, demo=True)
+        data = json.loads(Path("datasets/historical_incidents.json").read_text(encoding="utf-8"))
+        for row in data:
+            incident = store.create(row["incident"], row["id"])
+            if row["feedback"] and not incident["feedback"]:
+                try:
+                    store.feedback(row["id"], {**row["feedback"], "version": incident["version"]})
+                except Conflict:
+                    pass
+        while True:
+            pending = store.memories(limit=5, pending_for="synced")
+            if not pending:
+                break
+            for item in pending:
+                store.sync_result(item["id"], memory.retain(item), content=item["content"])
         evidence = memory.recall("Database connection pool exhausted after scaling replicas")
-        reflection = memory.reflect("What should we check for connection pool pressure?", evidence)
-        print(
-            json.dumps(
-                {
-                    "retained_records": len(store.memories()),
-                    "recalled_items": len(evidence),
-                    "reflection_received": bool(reflection),
-                }
-            )
-        )
         if not evidence:
-            raise SystemExit(
-                "Retention completed but recall returned no evidence. Inspect the bank before the live demo."
-            )
+            raise SystemExit("Retained outcomes, but no matching evidence was recalled")
+        memory.reflect("What should we check for connection pool pressure?", evidence)
+        print("Demo bank retention, recall and reflection completed")
 
 
 if __name__ == "__main__":

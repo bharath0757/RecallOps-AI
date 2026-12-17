@@ -1,0 +1,769 @@
+[
+  {
+    "id": "EVAL-001",
+    "split": "history",
+    "incident": {
+      "title": "Connection pool saturation",
+      "service": "billing-api",
+      "severity": "critical",
+      "environment": "staging",
+      "description": "Synthetic: Replica rollout raised connections from 60 to 180; requests time out waiting for a DB slot.",
+      "logs": "[synthetic] PoolTimeout active=100 max_connections=100"
+    },
+    "rubric": [
+      [
+        "connection pool",
+        "pool size"
+      ],
+      [
+        "limit",
+        "budget",
+        "exhaust"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Restart database workers",
+        "failed_attempts": "Restart database workers did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Aggregate replica connection pool exceeded database connection limit.",
+        "resolution": "Set bounded per-replica pool sizes and verify staging traffic.",
+        "failed_attempts": "Restart database workers did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-002",
+    "split": "history",
+    "incident": {
+      "title": "JWT rejects rotated signing keys",
+      "service": "auth-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: One region rejects fresh tokens after signing-key rotation.",
+      "logs": "[synthetic] JWT verification failed: unknown kid=2026-12; JWKS age=86400"
+    },
+    "rubric": [
+      [
+        "jwks",
+        "signing key",
+        "signing-key"
+      ],
+      [
+        "stale",
+        "cache"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Restart gateway pods",
+        "failed_attempts": "Restart gateway pods did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Stale JWKS signing key cache.",
+        "resolution": "Refresh verifier cache and validate rotation overlap.",
+        "failed_attempts": "Restart gateway pods did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-003",
+    "split": "history",
+    "incident": {
+      "title": "Queue backlog during import",
+      "service": "worker-service",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Retries grow while a malformed record repeatedly re-enters processing.",
+      "logs": "[synthetic] consumer_lag=18000 retry_count=640 invalid payload schema"
+    },
+    "rubric": [
+      [
+        "poison",
+        "malformed"
+      ],
+      [
+        "retry",
+        "dead-letter"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Add queue consumers",
+        "failed_attempts": "Add queue consumers did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Poison messages retried without a retry limit.",
+        "resolution": "Isolate poison messages in a dead-letter queue with bounded retries.",
+        "failed_attempts": "Add queue consumers did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-004",
+    "split": "history",
+    "incident": {
+      "title": "Redis evictions after deployment",
+      "service": "catalog-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: New SKU cache keys accumulated without expiry, evicting hot data.",
+      "logs": "[synthetic] redis used_memory=512MB evicted_keys=4200 ttl=-1"
+    },
+    "rubric": [
+      [
+        "ttl",
+        "expir"
+      ],
+      [
+        "cache",
+        "redis"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Increase application worker count",
+        "failed_attempts": "Increase application worker count did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Cache keys missing TTL caused sustained memory pressure.",
+        "resolution": "Set bounded TTL and verify memory stabilizes.",
+        "failed_attempts": "Increase application worker count did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-005",
+    "split": "history",
+    "incident": {
+      "title": "Upstream TLS failures",
+      "service": "gateway",
+      "severity": "critical",
+      "environment": "production",
+      "description": "Synthetic: Clients get intermittent 502s from an upstream with newly deployed certificate.",
+      "logs": "[synthetic] SSL: CERTIFICATE_VERIFY_FAILED unable to get local issuer certificate"
+    },
+    "rubric": [
+      [
+        "certificate",
+        "cert"
+      ],
+      [
+        "chain",
+        "intermediate"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Restart gateway pods",
+        "failed_attempts": "Restart gateway pods did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Incomplete TLS certificate chain on upstream.",
+        "resolution": "Install complete intermediate chain and verify TLS handshake.",
+        "failed_attempts": "Restart gateway pods did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-006",
+    "split": "history",
+    "incident": {
+      "title": "Deadlocks during bulk updates",
+      "service": "orders-api",
+      "severity": "high",
+      "environment": "staging",
+      "description": "Synthetic: Concurrent workers update orders and line items in opposite order.",
+      "logs": "[synthetic] SQLSTATE 40P01 deadlock detected; relation orders"
+    },
+    "rubric": [
+      [
+        "lock"
+      ],
+      [
+        "order",
+        "deadlock"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Increase transaction timeout",
+        "failed_attempts": "Increase transaction timeout did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Inconsistent lock acquisition order between transactions.",
+        "resolution": "Standardize lock ordering and verify concurrent transaction behavior.",
+        "failed_attempts": "Increase transaction timeout did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-007",
+    "split": "history",
+    "incident": {
+      "title": "SMTP delivery refused",
+      "service": "notification-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Email delivery rates drop after service secret rotation.",
+      "logs": "[synthetic] SMTP 535 authentication credentials invalid after secret rotation"
+    },
+    "rubric": [
+      [
+        "smtp"
+      ],
+      [
+        "credential",
+        "secret",
+        "auth"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Retry sending email",
+        "failed_attempts": "Retry sending email did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Stale SMTP credential mounted in worker deployment.",
+        "resolution": "Refresh secret reference and verify nonproduction delivery.",
+        "failed_attempts": "Retry sending email did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-008",
+    "split": "history",
+    "incident": {
+      "title": "Disk watermark prevents indexing",
+      "service": "search-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Search documents stop indexing after shard growth triggers a read-only block.",
+      "logs": "[synthetic] cluster_block_exception flood stage disk watermark exceeded"
+    },
+    "rubric": [
+      [
+        "disk",
+        "storage"
+      ],
+      [
+        "watermark",
+        "capacity"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Restart search nodes",
+        "failed_attempts": "Restart search nodes did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Elasticsearch disk flood-stage watermark exceeded.",
+        "resolution": "Free approved capacity and verify the index block is lifted.",
+        "failed_attempts": "Restart search nodes did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-009",
+    "split": "held-out",
+    "incident": {
+      "title": "PoolTimeout after scaling",
+      "service": "checkout-api",
+      "severity": "critical",
+      "environment": "production",
+      "description": "Synthetic: Checkout pods scaled 2 to 8 and shared DB rejects more sessions.",
+      "logs": "[synthetic] PoolTimeout remaining connection slots reserved active=100"
+    },
+    "rubric": [
+      [
+        "connection pool",
+        "pool size"
+      ],
+      [
+        "limit",
+        "budget",
+        "exhaust"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Restart database workers",
+        "failed_attempts": "Restart database workers did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Aggregate connection pool exceeded shared connection budget.",
+        "resolution": "Reduce per-replica pools and verify connections.",
+        "failed_attempts": "Restart database workers did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-010",
+    "split": "held-out",
+    "incident": {
+      "title": "Regional access-token validation fails",
+      "service": "identity-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Signing key rotation completed but region continues to reject tokens.",
+      "logs": "[synthetic] JWT invalid signature unknown kid; jwks cache stale"
+    },
+    "rubric": [
+      [
+        "jwks",
+        "signing key",
+        "signing-key"
+      ],
+      [
+        "stale",
+        "cache"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Restart gateway pods",
+        "failed_attempts": "Restart gateway pods did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Verifier's stale JWKS signing key cache.",
+        "resolution": "Refresh JWKS and validate key overlap.",
+        "failed_attempts": "Restart gateway pods did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-011",
+    "split": "held-out",
+    "incident": {
+      "title": "Repeated payload causes growing lag",
+      "service": "import-worker",
+      "severity": "high",
+      "environment": "staging",
+      "description": "Synthetic: Partition offset stays still while repeated JSON validation failures appear.",
+      "logs": "[synthetic] consumer_lag=25000 retries=906 schema validation invalid payload"
+    },
+    "rubric": [
+      [
+        "poison",
+        "malformed"
+      ],
+      [
+        "retry",
+        "dead-letter"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Add queue consumers",
+        "failed_attempts": "Add queue consumers did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Poison message retry loop blocks consumer progress.",
+        "resolution": "Route poison message to dead-letter queue after retry threshold.",
+        "failed_attempts": "Add queue consumers did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-012",
+    "split": "held-out",
+    "incident": {
+      "title": "Redis memory growth and tail latency",
+      "service": "pricing-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Price cache deployment adds keys that never expire.",
+      "logs": "[synthetic] evicted_keys=6123 used_memory=768MB ttl=-1"
+    },
+    "rubric": [
+      [
+        "ttl",
+        "expir"
+      ],
+      [
+        "cache",
+        "redis"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Increase application worker count",
+        "failed_attempts": "Increase application worker count did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Missing cache TTL caused unbounded Redis growth.",
+        "resolution": "Apply expiry and verify eviction rate.",
+        "failed_attempts": "Increase application worker count did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-013",
+    "split": "held-out",
+    "incident": {
+      "title": "Certificate rejected by clients",
+      "service": "webhook-api",
+      "severity": "critical",
+      "environment": "production",
+      "description": "Synthetic: An upstream certificate was renewed, then webhooks began failing validation.",
+      "logs": "[synthetic] TLS CERTIFICATE_VERIFY_FAILED unable to get local issuer certificate"
+    },
+    "rubric": [
+      [
+        "certificate",
+        "cert"
+      ],
+      [
+        "chain",
+        "intermediate"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Restart gateway pods",
+        "failed_attempts": "Restart gateway pods did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Missing intermediate certificate in TLS chain.",
+        "resolution": "Deploy full certificate chain and verify client handshake.",
+        "failed_attempts": "Restart gateway pods did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-014",
+    "split": "held-out",
+    "incident": {
+      "title": "Transactions roll back on concurrency",
+      "service": "inventory-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Inventory updates lock stock and reservation rows in conflicting sequence.",
+      "logs": "[synthetic] SQLSTATE 40P01 deadlock detected; waiting for ShareLock"
+    },
+    "rubric": [
+      [
+        "lock"
+      ],
+      [
+        "order",
+        "deadlock"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Increase transaction timeout",
+        "failed_attempts": "Increase transaction timeout did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Inconsistent transaction lock order causes deadlocks.",
+        "resolution": "Align lock acquisition order.",
+        "failed_attempts": "Increase transaction timeout did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-015",
+    "split": "held-out",
+    "incident": {
+      "title": "SMTP auth breaks after rotation",
+      "service": "email-worker",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Worker restarts expose stale credential version in its configuration.",
+      "logs": "[synthetic] SMTP 535 invalid credentials; credential version=old"
+    },
+    "rubric": [
+      [
+        "smtp"
+      ],
+      [
+        "credential",
+        "secret",
+        "auth"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Retry sending email",
+        "failed_attempts": "Retry sending email did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Stale SMTP secret reference after credential rotation.",
+        "resolution": "Refresh secret reference and verify delivery.",
+        "failed_attempts": "Retry sending email did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-016",
+    "split": "held-out",
+    "incident": {
+      "title": "Search indexing blocked",
+      "service": "analytics-search",
+      "severity": "high",
+      "environment": "staging",
+      "description": "Synthetic: Index writes stopped after logging volume filled search disk.",
+      "logs": "[synthetic] cluster_block_exception flood stage disk watermark exceeded"
+    },
+    "rubric": [
+      [
+        "disk",
+        "storage"
+      ],
+      [
+        "watermark",
+        "capacity"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Restart search nodes",
+        "failed_attempts": "Restart search nodes did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Disk watermark forced Elasticsearch read-only index blocks.",
+        "resolution": "Free approved disk capacity and validate writes.",
+        "failed_attempts": "Restart search nodes did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-017",
+    "split": "held-out",
+    "incident": {
+      "title": "DNS failures for new private endpoint",
+      "service": "api-router",
+      "severity": "critical",
+      "environment": "production",
+      "description": "Synthetic: No service connection succeeds after private DNS zone update.",
+      "logs": "[synthetic] NXDOMAIN SERVFAIL authoritative nameserver missing zone delegation"
+    },
+    "rubric": [
+      [
+        "dns",
+        "nameserver"
+      ],
+      [
+        "delegation",
+        "zone"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Flush application cache",
+        "failed_attempts": "Flush application cache did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Private DNS zone delegation missing for endpoint.",
+        "resolution": "Restore DNS delegation and verify resolution.",
+        "failed_attempts": "Flush application cache did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-018",
+    "split": "held-out",
+    "incident": {
+      "title": "Uploads fail after clock drift",
+      "service": "file-service",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Signed upload requests fail immediately on one node.",
+      "logs": "[synthetic] SignatureDoesNotMatch RequestTimeTooSkewed ntp offset=312s"
+    },
+    "rubric": [
+      [
+        "clock",
+        "time",
+        "ntp"
+      ],
+      [
+        "drift",
+        "skew",
+        "synchron"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Retry uploads",
+        "failed_attempts": "Retry uploads did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Clock drift invalidates signed upload request timestamps.",
+        "resolution": "Restore time synchronization and verify signed uploads.",
+        "failed_attempts": "Retry uploads did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-019",
+    "split": "held-out",
+    "incident": {
+      "title": "Duplicate event processing",
+      "service": "payments-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Payment state updates happen twice after webhook retry.",
+      "logs": "[synthetic] event_id repeated; idempotency record missing transaction rollback"
+    },
+    "rubric": [
+      [
+        "idempotency",
+        "idempotent"
+      ],
+      [
+        "duplicate",
+        "durable",
+        "key"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Suppress webhook retries",
+        "failed_attempts": "Suppress webhook retries did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Missing durable idempotency key allows duplicate processing.",
+        "resolution": "Use transactionally persisted idempotency key.",
+        "failed_attempts": "Suppress webhook retries did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  },
+  {
+    "id": "EVAL-020",
+    "split": "held-out",
+    "incident": {
+      "title": "Memory allocation failure",
+      "service": "reporting-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: Large report export materializes all rows before writing output.",
+      "logs": "[synthetic] OOMKilled exit 137 heap allocation failed rows=2000000"
+    },
+    "rubric": [
+      [
+        "memory",
+        "oom"
+      ],
+      [
+        "unbounded",
+        "materializ",
+        "stream",
+        "buffer"
+      ]
+    ],
+    "outcomes": [
+      {
+        "outcome": "failed",
+        "root_cause": "Initial finding requires verification",
+        "resolution": "Increase export concurrency",
+        "failed_attempts": "Increase export concurrency did not resolve symptoms",
+        "duration_minutes": null
+      },
+      {
+        "outcome": "resolved",
+        "root_cause": "Unbounded report result materialization exhausts memory.",
+        "resolution": "Stream paginated report rows with bounded buffers.",
+        "failed_attempts": "Increase export concurrency did not resolve symptoms",
+        "duration_minutes": null
+      }
+    ]
+  }
+]

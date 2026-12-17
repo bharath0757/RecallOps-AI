@@ -5,24 +5,52 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: recallops
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: recallops
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recallops"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
       - run: pip install -r requirements-dev.txt
-      - run: ruff check backend scripts
-      - run: ruff format --check backend scripts
+      - run: ruff check backend scripts api
+      - run: ruff format --check backend scripts api
       - run: pytest -q
+        env:
+          VERIFY_HINDSIGHT_SDK: '1'
+      - run: pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql://recallops:test-only@127.0.0.1:5432/recallops
+          VERIFY_HINDSIGHT_SDK: '1'
+      - run: pip-audit
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check frontend/app.js && node --check frontend/api.js
-      - run: node scripts/test_browser_demo.mjs && node scripts/build_vercel.mjs
-      - run: python scripts/evaluate.py
-      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: node --check public/assets/app.js && node --check public/assets/api.js
+      - run: node scripts/test_browser_demo.mjs
+      - run: python scripts/evaluate.py && python scripts/evaluate_live.py --smoke
+      - run: python -m playwright install --with-deps chromium
       - run: python scripts/browser_playwright.py
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.3 git /repo --redact
   container:
     runs-on: ubuntu-latest
     steps:

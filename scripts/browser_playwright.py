@@ -17,7 +17,9 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         server = uvicorn.Server(
             uvicorn.Config(
-                create_app(Settings(database=temp + "/browser.db", origins=("http://127.0.0.1:8099",))),
+                create_app(
+                    Settings(database=temp + "/browser.db", origins=("http://127.0.0.1:8099",), api_key="a" * 32)
+                ),
                 host="127.0.0.1",
                 port=8099,
                 log_level="error",
@@ -32,6 +34,9 @@ def main():
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto("http://127.0.0.1:8099", wait_until="networkidle")
+                page.get_by_role("heading", name="Sign in to RecallOps AI").wait_for()
+                page.locator("#auth-form input").fill("a" * 32)
+                page.get_by_role("button", name="Sign in", exact=True).click()
                 page.get_by_role("button", name="Load demo workspace").click()
                 page.locator("tbody tr").first.wait_for()
                 page.locator('a[data-page="incidents"]').click()
@@ -52,8 +57,11 @@ def main():
                 page.locator(".compare-grid").wait_for()
                 assert page.locator(".compare-grid .evidence").count() > 0
                 for route in ("overview", "memories", "history", "analytics", "settings"):
-                    page.goto("http://127.0.0.1:8099/#" + route, wait_until="networkidle")
+                    page.evaluate("(route) => location.hash = route", route)
                     page.locator("h1").wait_for()
+                page.locator('a[data-page="overview"]').click()
+                page.get_by_role("button", name="60-second demo").click()
+                page.locator(".compare-grid").wait_for()
                 page.set_viewport_size({"width": 390, "height": 844})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 assert not errors, errors

@@ -10,3 +10,6 @@ vercel-output/
 .vercel/
 test-results/
 playwright-report/
+.env.local
+.env.*
+!.env.example
