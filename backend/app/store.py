@@ -186,6 +186,25 @@ class Store:
     def _memory(row):
         return {**dict(row), "payload": json.loads(row["payload"])}
 
+    def import_reference(self, identifier, content, payload):
+        if payload.get("outcome") != "reference":
+            raise ValueError("Only external references may be imported")
+        with self.connection() as db:
+            cursor = db.execute(
+                """INSERT INTO memories(id,incident_id,attempt,content,payload,created_at,sync_state)
+                   VALUES(?,?,1,?,?,?,'pending') ON CONFLICT DO NOTHING""",
+                (identifier, identifier, content, json.dumps(payload), now()),
+            )
+            return cursor.rowcount == 1
+
+    def import_case(self, identifier, payload):
+        with self.connection() as db:
+            cursor = db.execute(
+                "INSERT INTO incidents(id,payload,created_at) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING",
+                (identifier, json.dumps(payload), now()),
+            )
+            return cursor.rowcount == 1
+
     def memory(self, memory_id):
         with self.connection() as db:
             row = db.execute("SELECT * FROM memories WHERE id=?", (memory_id,)).fetchone()
@@ -252,6 +271,7 @@ class Store:
             )
             mem = db.execute(f"""SELECT COUNT(*) AS total,
                 COUNT(CASE WHEN sync_state='synced' THEN 1 END) AS synced,
+                COUNT(CASE WHEN {extract}='reference' THEN 1 END) AS external_references,
                 COUNT(CASE WHEN sync_state IN ('pending','failed') THEN 1 END) AS pending,
                 AVG(CASE WHEN {extract}='resolved' THEN {duration} END) AS mean,
                 COUNT(CASE WHEN {extract}='resolved' THEN {duration} END) AS sample
@@ -263,6 +283,7 @@ class Store:
             "investigations": analyzed,
             "memories": mem["total"],
             "synced": mem["synced"],
+            "external_references": mem["external_references"],
             "pending": mem["pending"],
             "mean_resolution_minutes": round(float(mem["mean"]), 1) if mem["mean"] is not None else None,
             "duration_sample_size": mem["sample"],

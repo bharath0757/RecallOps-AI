@@ -205,3 +205,7 @@ Live provider evaluation and capture; distributed rate limits and outbox leases;
 ## License
 
 [MIT](LICENSE).
+
+### External dataset ingestion
+
+See [dataset ingestion and evaluation](docs/datasets.md) for opt-in Postmortems.app, LogHub and RCAEval imports, provenance and isolation requirements.

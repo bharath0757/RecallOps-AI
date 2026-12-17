@@ -13,3 +13,13 @@ playwright-report/
 .env.local
 .env.*
 !.env.example
+
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.zip
+**/rcaeval-answer-key.json
+**/raw/

@@ -5,3 +5,12 @@ data
 __pycache__
 .pytest_cache
 node_modules
+
+.env.*
+!.env.example
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/*.zip
+**/rcaeval-answer-key.json
+**/raw
