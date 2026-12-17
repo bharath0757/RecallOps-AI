@@ -150,6 +150,13 @@ class Agent:
             and self.settings.fallback_model
         ):
             models.append(self.settings.fallback_model)
+        elif (
+            self.settings.llm_provider == "gemini"
+            and self.settings.fallback_model
+            and re.fullmatch(r"gemini-[a-z0-9][a-z0-9.-]{0,100}", self.settings.fallback_model)
+            and self.settings.fallback_model not in models
+        ):
+            models.append(self.settings.fallback_model)
         repairs = 0
         deadline = time.monotonic() + GEMINI_BUDGET_SECONDS
         failure = "Model request failed or returned an invalid plan. Check provider settings and retry."
@@ -157,6 +164,7 @@ class Agent:
             with httpx.Client(timeout=httpx.Timeout(25, connect=5), follow_redirects=False) as client:
                 for model in models:
                     rate_retry = False
+                    unavailable_retry = False
                     while True:
                         try:
                             actual_model = model
@@ -183,7 +191,7 @@ class Agent:
                                     self.settings,
                                     model,
                                     messages,
-                                    httpx.Timeout(min(65, remaining), connect=min(5, remaining)),
+                                    httpx.Timeout(min(45, remaining), connect=min(5, remaining)),
                                 )
                             else:
                                 response = client.post(
@@ -206,8 +214,14 @@ class Agent:
                                 failure = f"Gemini HTTP {status}. Check provider access, model availability and quota."
                             if status == 429 and not rate_retry:
                                 rate_retry = True
-                                time.sleep(1)
-                                continue
+                                if self.settings.llm_provider != "gemini" or deadline - time.monotonic() > 2:
+                                    time.sleep(1)
+                                    continue
+                            if self.settings.llm_provider == "gemini" and status == 503 and not unavailable_retry:
+                                unavailable_retry = True
+                                if deadline - time.monotonic() > 2:
+                                    time.sleep(1)
+                                    continue
                             break
                         except httpx.TimeoutException:
                             LOG.warning("planner provider=%s timeout", self.settings.llm_provider)

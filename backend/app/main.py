@@ -225,7 +225,12 @@ def create_app(settings=None, schema=None):
             "memory_label": ctx.memory.label,
             "llm_provider": settings.llm_provider,
             "model": settings.llm_model if settings.llm_provider != "none" else "deterministic-demo",
-            "fallback_model": settings.fallback_model if settings.llm_provider == "groq" else None,
+            "fallback_model": (
+                settings.fallback_model
+                if settings.llm_provider == "groq"
+                or (settings.llm_provider == "gemini" and settings.fallback_model.startswith("gemini-"))
+                else None
+            ),
             "bank": ctx.bank,
             "workspace": "demo" if ctx is demo else "live",
             "role": request.state.role,

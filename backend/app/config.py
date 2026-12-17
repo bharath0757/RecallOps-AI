@@ -51,7 +51,9 @@ class Settings:
             llm_model=os.getenv(
                 "LLM_MODEL", {"ollama": "gemma4:12b", "gemini": "gemini-3.8-flash"}.get(provider, cls.llm_model)
             ),
-            fallback_model=os.getenv("FALLBACK_MODEL", cls.fallback_model),
+            fallback_model=os.getenv(
+                "FALLBACK_MODEL", {"gemini": "gemini-3.1-flash-lite", "ollama": ""}.get(provider, cls.fallback_model)
+            ),
             groq_key=os.getenv("GROQ_API_KEY", ""),
             gemini_key=os.getenv("GEMINI_API_KEY", ""),
             api_key=os.getenv("APP_API_KEY", ""),
@@ -88,6 +90,12 @@ class Settings:
                 raise ValueError("Gemini requires GEMINI_API_KEY")
             if not re.fullmatch(r"gemini-[a-z0-9][a-z0-9.-]{0,100}", self.llm_model):
                 raise ValueError("LLM_MODEL must be a Gemini model ID (e.g. gemini-3.8-flash)")
+            if (
+                self.fallback_model
+                and self.fallback_model != type(self).fallback_model
+                and not re.fullmatch(r"gemini-[a-z0-9][a-z0-9.-]{0,100}", self.fallback_model)
+            ):
+                raise ValueError("FALLBACK_MODEL must be a Gemini model ID when LLM_PROVIDER=gemini")
         for value in (self.hindsight_url, self.llm_url):
             parsed = urlsplit(value)
             if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username:

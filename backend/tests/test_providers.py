@@ -186,9 +186,15 @@ def test_gemini_from_env_defaults(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-provider-key")
     monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.delenv("FALLBACK_MODEL", raising=False)
     settings = Settings.from_env()
     assert settings.llm_model == "gemini-3.8-flash"
+    assert settings.fallback_model == "gemini-3.1-flash-lite"
     assert settings.gemini_key == "test-provider-key"
+    monkeypatch.setenv("FALLBACK_MODEL", "gemini-3.1-flash-lite/../bad")
+    with pytest.raises(ValueError, match="FALLBACK_MODEL"):
+        Settings.from_env()
+    monkeypatch.delenv("FALLBACK_MODEL", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY")
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         Settings.from_env()
@@ -258,3 +264,29 @@ def test_gemini_http_status_diagnostic_does_not_expose_provider_body():
         with pytest.raises(ProviderUnavailable, match="Gemini HTTP 403") as error:
             agent._generate(INCIDENT, [], "")
         assert "test-provider-key" not in str(error.value)
+
+
+def test_gemini_503_retries_and_falls_back():
+    unavailable = httpx.Response(
+        503,
+        request=httpx.Request("POST", "https://generativelanguage.googleapis.com"),
+        json={"error": "overloaded"},
+    )
+    settings = replace(GEMINI_SETTINGS, llm_model="gemini-3.5-flash-lite", fallback_model="gemini-3.1-flash-lite")
+    agent = Agent(settings, None)
+    with patch("backend.app.agent.time.sleep"), patch("httpx.Client") as factory:
+        post = factory.return_value.__enter__.return_value.post
+        post.side_effect = [unavailable, gemini_response(PLAN)]
+        plan, model = agent._generate_with_model(INCIDENT, [], "")
+        assert plan.summary == PLAN["summary"]
+        assert post.call_count == 2
+        assert "gemini-3.5-flash-lite" in post.call_args_list[0].args[0]
+        assert "gemini-3.5-flash-lite" in post.call_args_list[1].args[0]
+
+    with patch("backend.app.agent.time.sleep"), patch("httpx.Client") as factory:
+        post = factory.return_value.__enter__.return_value.post
+        post.side_effect = [unavailable, unavailable, gemini_response(PLAN)]
+        plan, model = agent._generate_with_model(INCIDENT, [], "")
+        assert plan.summary == PLAN["summary"]
+        assert post.call_count == 3
+        assert "gemini-3.1-flash-lite" in post.call_args_list[2].args[0]
