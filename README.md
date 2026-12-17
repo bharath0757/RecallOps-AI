@@ -38,7 +38,7 @@ flowchart TD
 
 ## How Hindsight is used
 
-- Official Python SDK, pinned to `hindsight-client==1.2.2`; [SDK documentation](https://hindsight.vectorize.io/1.2/sdks/python) and [bank configuration](https://hindsight.ai/oss/1.2/developer/api/memory-banks) checked December 17, 2026. The real installed SDK signature check is required in CI; live compatibility remains to be verified with credentials.
+- Official Python SDK, pinned to `hindsight-client==1.2.2`; [SDK documentation](https://hindsight.vectorize.io/1.2/sdks/python) and [bank configuration](https://hindsight.ai/oss/1.2/developer/api/memory-banks) checked December 17, 2026. The pinned SDK was installed in Python 3.12 and its exact method signatures passed the [CI contract test](https://github.com/bharath0757/RecallOps-AI/actions/runs/49997318411); live server compatibility remains to be verified with credentials.
 - `Hindsight(base_url=..., api_key=..., timeout=35.0)` connects per operation. First use calls idempotent `create_bank(bank_id=..., name=..., mission=..., retain_mission=...)`.
 - `retain(bank_id=..., content=..., document_id=..., metadata=..., tags=..., context=..., timestamp=..., retain_async=False)` writes every outcome. IDs are `incident-<id>-attempt-<n>`. Failed and successful outcomes persist independently; retries replace only the same attempt. SQLite migration preserves the surviving legacy record as attempt 1 and marks it pending for sync. Overwritten historical attempts from older versions cannot be reconstructed.
 - Metadata includes incident ID, service, outcome, severity, environment, reported failed attempts and unsuccessful fix. Tags include `recallops`, `service:<service>`, `outcome:<outcome>`, `severity:<severity>`, `env:<environment>`.
@@ -180,7 +180,7 @@ pip-audit
 docker build -t recallops:test .
 ```
 
-CI includes Postgres service, SQLite, SDK contract, browser test, dependency audit, Gitleaks scan and Docker build. See [verification log](docs/verification.md) for what actually ran; the CI configuration is not a claim of passing remote CI.
+The December 17, 2026 [CI run](https://github.com/bharath0757/RecallOps-AI/actions/runs/49997318411) passed the SQLite and Postgres suites (32 each), SDK signature check, browser checks, audit, secret scan and Docker health check. See [verification log](docs/verification.md).
 
 ## Judging criteria
 

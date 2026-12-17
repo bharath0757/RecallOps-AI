@@ -1,5 +1,32 @@
 -r requirements.txt
-pytest==9.2.0
-ruff==0.16.1
-playwright==1.66.0
+# Exact additional development resolution from successful Python 3.12 CI run.
+CacheControl==0.15.0
+boolean.py==5.0
+charset_normalizer==3.5.3
+cyclonedx-python-lib==11.14.0
+defusedxml==0.7.1
+filelock==4.6.1
+greenlet==3.5.6
+iniconfig==2.3.1
+license-expression==30.4.4
+markdown-it-py==4.4.0
+mdurl==0.1.2
+msgpack==1.2.4
+packageurl-python==0.17.6
+packaging==26.4
+pip-api==0.0.35
 pip-audit==2.10.0
+pip-requirements-parser==32.0.1
+platformdirs==4.15.1
+playwright==1.66.0
+pluggy==1.7.0
+py-serializable==2.2.0
+pygments==2.21.0
+pyparsing==3.3.4
+pytest==9.2.0
+requests==2.34.2
+rich==15.0.0
+ruff==0.16.1
+sortedcontainers==2.4.0
+tomli==2.5.0
+tomli-w==1.2.0
