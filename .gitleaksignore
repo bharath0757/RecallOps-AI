@@ -1,0 +1,4 @@
+# Confirmed false positives: adjacent empty APP_API_KEY/JUDGE_API_KEY assignments in the public template.
+# Only these two historical findings are excluded; all other history and files are scanned.
+163b12bc5f7b78a96c06c52ca046a1a175a39059:.env.example:generic-api-key:3
+e4299df18cf409a8ecb6d301697d9870edfb84ba:.env.example:generic-api-key:3
