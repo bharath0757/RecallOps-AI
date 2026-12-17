@@ -3,6 +3,7 @@
 import hmac
 import json
 import logging
+import os
 import threading
 import time
 from collections import defaultdict, deque
@@ -26,6 +27,10 @@ from .store import Conflict, Store
 
 ROOT = Path(__file__).resolve().parents[2]
 LOG = logging.getLogger("recallops.requests")
+if not LOG.handlers:
+    LOG.addHandler(logging.StreamHandler())
+LOG.setLevel(logging.INFO)
+LOG.propagate = False
 HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -345,7 +350,7 @@ def create_app(settings=None, schema=None):
         return {"available": True, "result": json.loads(paths[0].read_text(encoding="utf-8"))}
 
     frontend = ROOT / "public"
-    if frontend.is_dir():
+    if frontend.is_dir() and os.getenv("VERCEL") != "1":
         app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="assets")
 
         @app.get("/", include_in_schema=False)

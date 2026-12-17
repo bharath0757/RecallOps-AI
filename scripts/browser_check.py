@@ -69,7 +69,7 @@ def main():
 
         threading.Thread(target=reader, daemon=True).start()
         counter = 0
-        client = TestClient(create_app(Settings(database=temp + "/test.db")))
+        client = TestClient(create_app(Settings(database=temp + "/test.db", api_key="a" * 32)))
         errors = []
 
         def send(method, params=None, session=None):
@@ -91,7 +91,11 @@ def main():
                     req["method"],
                     path,
                     content=req.get("postData", "").encode(),
-                    headers={k: v for k, v in req["headers"].items() if k.lower() in {"content-type", "x-api-key"}},
+                    headers={
+                        k: v
+                        for k, v in req["headers"].items()
+                        if k.lower() in {"content-type", "x-api-key", "x-workspace"}
+                    },
                 )
                 send(
                     "Fetch.fulfillRequest",
@@ -151,6 +155,10 @@ def main():
                     time.sleep(0.05)
                 raise AssertionError("Timed out: " + expression)
 
+            wait("document.querySelector('#auth-form') !== null")
+            evaluate(
+                "document.querySelector('#auth-form input').value='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; document.querySelector('#auth-form').requestSubmit()"
+            )
             wait("document.querySelector('h1')?.textContent.includes('wiser')")
             evaluate("document.querySelector('[data-seed]').click()")
             wait("document.querySelectorAll('tbody tr').length === 5")
@@ -193,6 +201,16 @@ def main():
             )
             wait("document.querySelector('.compare-grid') !== null")
             assert evaluate("document.querySelectorAll('.compare-grid .evidence').length > 0")
+            evaluate("location.hash='history'")
+            wait("document.querySelector('#history-incident') !== null")
+            evaluate(
+                "document.querySelector('#history-incident').selectedIndex=1; document.querySelector('[data-history]').click()"
+            )
+            wait("document.querySelector('.timeline .analysis-top') !== null")
+            evaluate("location.hash='overview'")
+            wait("document.querySelector('.hero') !== null")
+            evaluate("document.querySelector('[data-guided]').click()")
+            wait("document.querySelector('.compare-grid') !== null && location.hash === '#compare'")
             evaluate("location.hash='overview'")
             wait("document.querySelector('.hero') !== null")
             screenshot = call("Page.captureScreenshot", {"format": "png"}, session)
@@ -213,7 +231,10 @@ def main():
                     {
                         "status": "passed",
                         "checks": [
+                            "authenticated login",
                             "six page routes",
+                            "investigation timeline",
+                            "guided demo",
                             "demo seed",
                             "create form",
                             "stored XSS escaping",

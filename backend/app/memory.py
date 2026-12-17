@@ -220,3 +220,5 @@ class HindsightMemory:
         with self.client() as client:
             client.delete_bank(bank_id=self.settings.bank)
         self._provisioned = False
+        with self.client():
+            pass
