@@ -6,7 +6,7 @@ On-call engineers repeatedly rediscover the same causes, fixes and failure modes
 
 ## Live demo and judge access
 
-**Full production deployment: pending configuration and smoke verification.** The previous browser-only demo is an offline simulator, not a live agent. The production configuration in this repository requires Postgres, Hindsight and Groq. After a verified deploy, the team should replace this line with its actual URL. Supply judge access keys privately; never include them in README, recordings, screenshots or source. Judges are isolated to the shared synthetic demo workspace.
+**Production URL:** https://recallops-ai-five.vercel.app — automatic Vercel deployment from main is READY at the platform level, but **not operational yet**. On December 17, 2026, the public health endpoint returned HTTP 500 and the project had no production environment variables configured. Complete the deployment steps below and pass the authenticated smoke before giving judges access. The production configuration requires Postgres, Hindsight and Groq. Supply judge access keys privately; never include them in README, recordings, screenshots or source. Judges are isolated to the shared synthetic demo workspace.
 
 ## 60-second demo
 
@@ -105,7 +105,7 @@ vercel --prod
 
 ```sh
 # Set SMOKE_API_KEY securely in your environment; use the judge key.
-python scripts/smoke_deployed.py https://YOUR-DOMAIN.vercel.app
+python scripts/smoke_deployed.py https://recallops-ai-five.vercel.app
 ```
 
 The GitHub Actions workflow **Smoke deployed RecallOps** accepts an HTTPS URL and reads the repository secret `SMOKE_API_KEY`. It checks health, authentication, actual Groq inference, feedback retention, and source recall in Hindsight. Verify login/demo in a browser and record the URL only after passing.
@@ -180,7 +180,7 @@ pip-audit
 docker build -t recallops:test .
 ```
 
-The December 17, 2026 [CI run](https://github.com/bharath0757/RecallOps-AI/actions/runs/49997318411) passed the SQLite and Postgres suites (32 each), SDK signature check, browser checks, audit, secret scan and Docker health check. See [verification log](docs/verification.md).
+The December 17, 2026 [main CI run](https://github.com/bharath0757/RecallOps-AI/actions/runs/49997964844) passed the SQLite and Postgres suites (32 each), SDK signature check, browser checks, audit, secret scan and Docker health check. See [verification log](docs/verification.md).
 
 ## Judging criteria
 
