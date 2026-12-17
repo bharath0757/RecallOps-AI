@@ -1,19 +1,7 @@
-# Verification record
+# Verification status — December 17, 2026
 
-Implementation environment: Windows, Python 3.9, installed FastAPI 0.111.0 / Pydantic 2.13.4 / httpx 0.25.0. The pinned clean environment is specified in requirements files and CI, but package installation was blocked by network restrictions here.
+Local Windows compatibility environment (Python 3.9.1, existing FastAPI 0.111.0, Pydantic 2.13.4, HTTPX 0.25.0, Ruff 0.16.1): baseline 22 tests passed; upgraded run 31 tests passed, 1 skipped (requires installed pinned SDK). Four offline retrieval smoke cases passed. Chronological offline replay completed all 12 held-out pairs; no model quality claim. Chromium CDP integration passed authenticated sign-in, six routes, seed, intake, escaped content, investigation, feedback, comparison, history timeline, guided demo, mobile overflow and uncaught error checks. This is a local simulator run, not a live Hindsight/Groq run.
 
-Observed local checks:
+Installed Python 3.9 cannot install the pinned Hindsight 1.2.2 client (requires >=3.10); the supported production environment is Python 3.12. Official docs and SDK source were checked, but SDK installation, actual Postgres execution, pip-audit, gitleaks, Docker build, cloud inference and deployment are pending until verified in the target environment. No credentials were available, Docker daemon was unavailable and Vercel CLI was absent.
 
-- 22 backend tests passed, including learning loop, same-planner comparison, feedback conflicts, persistence, retries, malformed model output, Hindsight client contracts, authentication, origins, rate limits, request limits, redaction and security headers.
-- Four synthetic retrieval smoke cases passed, including an unseen DNS case with no retrieval. These test the offline lexical simulator only.
-- Windows Chromium integration runner passed real DOM form submission, intake, investigation, feedback, recall comparison, page routing, stored HTML escaping, responsive overflow and absence of uncaught browser errors. Browser requests were fulfilled by the real FastAPI TestClient through CDP because sandbox restrictions blocked loopback network access. Temporary storage isolated all test data.
-- Desktop and narrow-screen captures inspected. JavaScript syntax checks passed. Ruff lint and formatting checked.
-
-Not verified in this environment:
-
-- A live Hindsight server, cloud credentials or the Hindsight SDK installed against a real server. Contract tests use a fake SDK client; they do not certify connectivity.
-- Live Ollama/Groq inference. Mocked failure handling is tested; no model quality or performance result is claimed.
-- Docker build, remote deployment, portable Playwright CI or clean pinned dependency installation. CI configuration includes these applicable checks but a passing CI run must be observed separately.
-- Multi-user or large-volume performance, security penetration testing or remote dependency vulnerability scans.
-
-Before the hackathon demo, run `scripts/setup_hindsight.py --import-demo` against a dedicated bank, test readiness in Settings, confirm `synced` outcome records, and perform the demo walkthrough with the actual selected model.
+Do not claim a deployed or measured live product until the manual smoke and evaluation have succeeded.

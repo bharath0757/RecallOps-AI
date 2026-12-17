@@ -1,128 +1,205 @@
 # RecallOps AI
 
-Incident intelligence that remembers what worked, what failed, and why.
+**Incident intelligence that remembers what worked, what failed, and why.** Built by **GB Solutions** for HackwithHyderabad 4.0 — AI Agents That Learn Using Hindsight.
 
-Built by **GB Solutions** for HackwithHyderabad 4.0. RecallOps supports an engineer through incident intake, evidence retrieval, investigation planning, verified feedback and persistent learning. It never executes infrastructure changes.
+On-call engineers repeatedly rediscover the same causes, fixes and failure modes. RecallOps captures engineer-reported outcomes as persistent experiences, retrieves relevant history for subsequent incidents and produces read-only diagnostic plans with evidence provenance. It never executes infrastructure changes.
 
-## Start in two minutes
+## Live demo and judge access
 
-Python 3.9+ (3.12 recommended) is required. Run commands from the repository root.
+**Full production deployment: pending configuration and smoke verification.** The previous browser-only demo is an offline simulator, not a live agent. The production configuration in this repository requires Postgres, Hindsight and Groq. After a verified deploy, the team should replace this line with its actual URL. Supply judge access keys privately; never include them in README, recordings, screenshots or source. Judges are isolated to the shared synthetic demo workspace.
 
-```sh
-python -m venv .venv
-# Windows PowerShell: .\.venv\Scripts\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-# Copy .env.example to .env if you want to configure providers.
-python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-```
+## 60-second demo
 
-Open **http://127.0.0.1:8000**, then select **Load demo workspace**. The first run is empty by design. Six synthetic incidents provide a repeatable demonstration. The seed operation is idempotent and never writes to a real Hindsight bank.
+1. Sign in with the judge key; check the Hindsight mode badge and Settings readiness.
+2. Overview → **60-second demo**. Seed the synthetic bank, investigate a pool incident and identify the hypothesis.
+3. Record a synthetic failed worker restart, then a successful pool-size correction. Both outcome events are retained.
+4. Create a related payment incident and run the comparison. Inspect evidence IDs, added steps, and any failed-fix warning.
+5. Open the source incident, look at Memory Explorer sync states and the investigation timeline. Actual provider latency may extend the sequence beyond 60 seconds.
 
-### Demo versus live mode
-
-| Configuration | Actual behavior |
-| --- | --- |
-| `MEMORY_PROVIDER=demo` | Local lexical retrieval over SQLite outcome records. Explicit simulator label everywhere. |
-| `MEMORY_PROVIDER=hindsight` | Official Hindsight client calls Retain, Recall and Reflect against your configured bank. Errors surface; there is no silent demo fallback. |
-| `LLM_PROVIDER=none` | Deterministic, explicitly labeled demonstration planner; no LLM inference. |
-| `LLM_PROVIDER=ollama` | Structured JSON plans from your local Ollama model. |
-| `LLM_PROVIDER=groq` | Structured JSON plans from the Groq API, using your server-side key. |
-
-**The hackathon requires real Hindsight use. Demo mode alone does not satisfy that requirement.**
-
-## Connect Hindsight
-
-1. Obtain a Hindsight Cloud bank/server or run the official open-source server. See [official installation](https://hindsight.ai/oss/developer/installation) and [Python SDK](https://hindsight.ai/oss/sdks/python). Hindsight server inference has its own provider requirements, separate from RecallOps' planner.
-2. Install `pip install -r requirements-hindsight.txt`.
-3. Copy `.env.example` to `.env` and configure:
-
-```dotenv
-MEMORY_PROVIDER=hindsight
-HINDSIGHT_URL=http://127.0.0.1:8888
-HINDSIGHT_BANK=recallops-demo
-HINDSIGHT_API_KEY=your-server-key-if-required
-LLM_PROVIDER=ollama
-LLM_URL=http://127.0.0.1:11434
-LLM_MODEL=gemma4:12b
-```
-
-4. Provision a dedicated bank: `python scripts/setup_hindsight.py`. To deliberately write synthetic examples to this bank and the local app database, use `python scripts/setup_hindsight.py --import-demo`. The script exercises retention, recall and reflection and fails if no evidence returns.
-5. Restart RecallOps. Use **Settings > Test memory connection** and run an investigation. Check that outcomes show `synced` in Memory Explorer.
-
-For Groq, select `LLM_PROVIDER=groq`, set `GROQ_API_KEY` and set `LLM_MODEL` to a model available to your account that supports JSON output. No paid provider is required for the offline demo. Provider failures never masquerade as successful inference.
-
-## Product workflow
-
-- **Overview:** current counts, recent incidents and entry to the learning loop.
-- **Incident workspace:** create incidents, inspect logs, retrieve evidence and prepare read-only investigation plans.
-- **Memory explorer:** inspect engineer-reported causes, resolutions, failed attempts and sync states; search and retry sync.
-- **Incident history:** persistent incidents and the latest recorded investigation/outcome. Historical investigation payloads are retained in SQLite; the UI currently shows the latest plan.
-- **Learning analytics:** observed counts and mean reported resolution duration with sample size. No invented time-savings or accuracy claims.
-- **Comparison lab:** same incident and planner with/without memory; evidence and timing are visible. Qualitative comparison, not a controlled model-quality benchmark.
-- **Settings:** connection checks and application authentication without exposing provider secrets.
-
-Frontend requests list the latest 200 incidents. Server pagination is available for larger datasets. Memory Explorer displays outcome records created by this app, not every memory in the remote bank. Hindsight investigation evidence can include memories written by other clients.
+Media: [capture instructions and placeholders](docs/media/README.md). No fabricated screenshots or recordings.
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    UI[Browser ES modules] --> API[FastAPI validation and authentication]
-    API --> DB[(SQLite WAL)]
-    API --> Agent[Bounded investigation planner]
+flowchart TD
+    UI[Same-origin ES modules] --> API[FastAPI]
+    API --> DB[(SQLite or Postgres)]
+    API --> Agent[Read-only planner]
     Agent --> Recall[Hindsight Recall]
     Recall --> Reflect[Hindsight Reflect]
-    Reflect --> LLM[Ollama or Groq]
-    Feedback[Engineer feedback] --> API
-    DB --> Outbox[Pending outcome records]
+    Reflect --> Groq[Groq plan]
+    Groq --> API
+    Feedback[Engineer outcome] --> DB
+    DB --> Outbox[Durable pending outcome]
     Outbox --> Retain[Hindsight Retain]
+    Retain --> Bank[(Dedicated memory bank)]
+    Bank --> Recall
 ```
 
-The frontend is dependency-free ES modules and CSS, served from the same origin as FastAPI. This replaces the originally proposed React/Vite stack, avoids a JavaScript supply chain and build step, and keeps deployment small. API, storage, memory, security and planning are separate modules. See [architecture](docs/architecture.md) for the consistency model and API map.
+## How Hindsight is used
 
-## Verify
+- Official Python SDK, pinned to `hindsight-client==1.2.2`; [SDK documentation](https://hindsight.vectorize.io/1.2/sdks/python) and [bank configuration](https://hindsight.ai/oss/1.2/developer/api/memory-banks) checked December 17, 2026. The real installed SDK signature check is required in CI; live compatibility remains to be verified with credentials.
+- `Hindsight(base_url=..., api_key=..., timeout=35.0)` connects per operation. First use calls idempotent `create_bank(bank_id=..., name=..., mission=..., retain_mission=...)`.
+- `retain(bank_id=..., content=..., document_id=..., metadata=..., tags=..., context=..., timestamp=..., retain_async=False)` writes every outcome. IDs are `incident-<id>-attempt-<n>`. Failed and successful outcomes persist independently; retries replace only the same attempt. SQLite migration preserves the surviving legacy record as attempt 1 and marks it pending for sync. Overwritten historical attempts from older versions cannot be reconstructed.
+- Metadata includes incident ID, service, outcome, severity, environment, reported failed attempts and unsuccessful fix. Tags include `recallops`, `service:<service>`, `outcome:<outcome>`, `severity:<severity>`, `env:<environment>`.
+- `recall(..., budget="mid", max_tokens=2500, tags=["recallops"], tags_match="all_strict", types=["experience","world"])` preserves provider rank, removes duplicate facts and maps IDs/metadata/tags to source IDs. The app tag allows cross-service transfer without pulling unrelated records.
+- `reflect(..., budget="mid", tags=["recallops"], tags_match="all_strict", context=...)` distinguishes reported outcomes from hypotheses. Reflection and historical data are explicitly untrusted.
+- `list_memories(..., limit=1)` checks readiness. Demo reset calls `delete_bank` only for the dedicated demo bank. Use reset while the demo is idle.
+- Main Hindsight bank and demo bank are distinct. Postgres uses separate schemas, SQLite uses separate files when live or judge isolation is enabled.
+- Mental models and asynchronous retain workflows are experimental future work and are not enabled or called. Synchronous retain and durable outbox retry are used.
+
+## Measured evaluation
+
+The evaluation dataset contains 20 fictional incidents across services: 8 chronological history incidents and 12 held-out incidents, including recurring failures and previously unseen causes. Both comparison arms use the same incident before its outcome is exposed. Each arm records actual model, evidence count, keyword rubric hit@1/hit@3 over ranked hypotheses, and failed-fix warning. Different actual fallback models are flagged. The results file contains timestamps, provider/model provenance and per-case outcomes. The analytics curve plots cumulative hit@1 by held-out incident order; it is synthetic evidence, not production accuracy.
+
+No live results are available yet. Generate them with configured Hindsight and Groq credentials:
 
 ```sh
+python scripts/evaluate_live.py
+```
+
+This creates a fresh evaluation bank and temporary SQLite database, separate from both live and demo data. Review `results/eval-*.json` before committing actual synthetic results and redeploying. `python scripts/evaluate_live.py --smoke` uses only the offline simulator and deterministic planner and does not publish an analytics artifact. The existing `scripts/evaluate.py` checks lexical recall.
+
+## Planner and guardrails
+
+Production uses Groq `openai/gpt-oss-120b` with configurable fallback. The requested former Qwen 3 32B model was [retired July 17, 2026](https://console.groq.com/docs/deprecations), so the default fallback is `qwen/qwen3.8-27b`; override it with an available JSON-capable model. Model errors trigger fallback; rate limits trigger one short retry per model; validation errors trigger up to two repair prompts. JSON fences and think blocks are stripped, output validated, then individual strings redacted. Evidence citations are checked against retrieved IDs. A lexical similarity guard warns if a plan resembles a recalled failed approach. It is advisory and can miss paraphrases or overmatch.
+
+The offline mode is an explicit simulator; it makes no LLM call. Ollama is optional for local development. There are no shell tools or infrastructure actions.
+
+## Security and limits
+
+Strict bounded Pydantic models, transactional optimistic locking, SQL parameters, 64 KiB ASGI body limit (including chunked requests), server-side credential redaction, constant-time key comparisons, CSP, escaped UI, origin checks, request IDs and content-free structured logs. Admin has access to both workspaces; optional judge key can read/investigate/record outcomes in the demo workspace only; judges cannot reset. Keys live in tab memory only. Rate limits (30 writes/minute/client) and external-call capacity are per instance on serverless; enforce distributed edge limits for public usage. Trust forwarded client IP only with `TRUST_PROXY=true` behind a trusted proxy. Redaction is best effort; use approved/synthetic logs. See [SECURITY.md](SECURITY.md).
+
+## Local setup
+
+Python 3.12 and Node 22 recommended.
+
+```sh
+python -m venv .venv
+# PowerShell: .\.venv\Scripts\Activate.ps1
+# Linux/macOS: source .venv/bin/activate
 pip install -r requirements-dev.txt
-python -m pytest -q
-python -m ruff check backend scripts
-python -m ruff format --check backend scripts
-node --check frontend/app.js
-node --check frontend/api.js
-python scripts/evaluate.py
+# Copy .env.example to .env; defaults are offline.
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
 ```
 
-Portable browser suite:
+Open http://127.0.0.1:8000. For Hindsight locally set `MEMORY_PROVIDER=hindsight`, credentials, bank and planner. `python scripts/setup_hindsight.py --import-demo` explicitly imports synthetic history into the demo bank only.
+
+## Vercel deployment
+
+The previous static build must be replaced. The file-based ASGI entrypoint `api/index.py` exports FastAPI's app; `public/` is CDN static content. `vercel.json` rewrites API and health paths and sets a 300-second timeout with Fluid Compute enabled. Non-runtime test/docs/eval dataset files are excluded. Vercel's [Python runtime](https://vercel.com/docs/functions/runtimes/python), [FastAPI deployment](https://vercel.com/docs/frameworks/backend/fastapi) and [max duration](https://vercel.com/docs/functions/configuring-functions/duration) documentation were checked December 17, 2026. Final routing and bundle size must be verified in a real deployment.
+
+1. Import/choose this GitHub repo in Vercel; set root to repository root, clear legacy static Build Command/Output Directory/Install Command overrides, use file-based Python functions, and enable Fluid Compute.
+2. Provision Neon Postgres through the Vercel Marketplace (or use another hosted Postgres). Set `DATABASE_URL` to its TLS connection string. App creates idempotent tables and schemas at startup, so the DB role needs permission to create tables/schemas.
+3. Create separate Hindsight Cloud bank names and API key, and obtain a Groq key. Configure production env variables below in Vercel. Generate distinct long random admin/judge keys locally. Do not commit keys.
+4. Set `ALLOWED_ORIGINS` to the actual HTTPS project domain. Link and deploy:
 
 ```sh
-pip install playwright
-python -m playwright install chromium
-python scripts/browser_playwright.py
+npm install -g vercel
+vercel login
+vercel link
+vercel --prod
 ```
 
-On Windows, `python scripts/browser_check.py` can use installed Chrome with no additional package or listening port. `CHROME_PATH` overrides its executable. It intercepts browser HTTP requests and fulfills them using the real FastAPI TestClient, including writes to a temporary SQLite database. See [verification](docs/verification.md) for the evidence and limitations of the implementation environment.
-
-## Deploy
-
-### Vercel interactive demo (no backend or credentials required)
-
-Run `node scripts/build_vercel.mjs` to build the public demo into `vercel-output/`; `vercel.json` configures the static build. This mode uses a separate browser-local transport, the same UI, the synthetic dataset, deterministic investigation planning and lexical memory retrieval. It does not connect to Hindsight, use an LLM, or share data across browsers. Use fictional incidents only. Settings can reset the browser-local workspace. The actual FastAPI application and Hindsight adapter below remain unchanged and are needed for the live agent.
-
-Verify the browser transport with `node scripts/test_browser_demo.mjs`.
-
-### Full backend with persistent storage
-
-Set a randomly generated `APP_API_KEY` of at least 32 characters in `.env`, then:
+5. Run the authenticated smoke against the produced HTTPS URL. Prefer the environment variable instead of a key on the command line:
 
 ```sh
+# Set SMOKE_API_KEY securely in your environment; use the judge key.
+python scripts/smoke_deployed.py https://YOUR-DOMAIN.vercel.app
+```
+
+The GitHub Actions workflow **Smoke deployed RecallOps** accepts an HTTPS URL and reads the repository secret `SMOKE_API_KEY`. It checks health, authentication, actual Groq inference, feedback retention, and source recall in Hindsight. Verify login/demo in a browser and record the URL only after passing.
+
+## Docker self-hosting
+
+```sh
+# Copy .env.example to .env and set a strong APP_API_KEY
 docker compose up --build -d
 ```
 
-The container runs as an unprivileged user. Compose binds to localhost and persists SQLite in a named volume. Enter the app key in Settings. For cloud hosting, deploy the Dockerfile to a container host with a persistent `/app/data` volume, server-side secrets and an HTTPS reverse proxy. Set `APP_ENV=production`, explicit `ALLOWED_ORIGINS`, and a strong key. Use one app worker/replica because concurrency limits and SQLite are designed for one workspace process. The frontend and backend deploy together; a Vercel static-only deployment would not provide the API or memory loop.
+Compose binds localhost and uses a SQLite volume in development. For public production set Postgres, both live providers and HTTPS reverse proxy explicitly. Production refuses SQLite or deterministic/simulator providers. Run backups for Postgres and dedicated Hindsight banks.
 
-## Scope and security
+## Environment variables
 
-This is a complete single-workspace hackathon prototype, not a multi-tenant enterprise service. The shared app key grants access to the entire workspace. Role-based access, SSO, encrypted database storage, distributed rate limits and automatic data-retention policies are future work. Use synthetic or approved operational data. Pattern-based redaction reduces accidental leaks but cannot identify all secrets or personal information. Review input before submission.
+| Variable | Local default | Production requirement |
+| --- | --- | --- |
+| APP_ENV | development | production |
+| APP_API_KEY | empty | random key ≥32 characters |
+| JUDGE_API_KEY | empty | optional distinct random key ≥32 characters |
+| DATABASE_PATH | data/recallops.db | unused with Postgres |
+| DATABASE_URL | empty | hosted Postgres URL, TLS |
+| MEMORY_PROVIDER | demo | hindsight |
+| HINDSIGHT_URL | https://api.hindsight.vectorize.io | cloud or private API |
+| HINDSIGHT_API_KEY | empty | server key |
+| HINDSIGHT_BANK | recallops-live | dedicated live bank |
+| HINDSIGHT_BANK_DEMO | recallops-demo | distinct synthetic bank |
+| LLM_PROVIDER | none | groq |
+| GROQ_API_KEY | empty | server key |
+| LLM_MODEL | openai/gpt-oss-120b | available Groq model |
+| FALLBACK_MODEL | qwen/qwen3.8-27b | available fallback |
+| LLM_URL | http://127.0.0.1:11434 | Ollama only |
+| TRUST_PROXY | false | true on Vercel |
+| ALLOWED_ORIGINS | localhost origins | exact HTTPS deployment origin |
 
-See [security policy](SECURITY.md), [demo walkthrough](docs/demo.md), [delivery phases](docs/phases.md), and [submission requirements](docs/submission.md).
+## API reference
+
+Send `X-API-Key` when required, `X-Workspace: demo` for the admin demo workspace. Judges are scoped to demo irrespective of the header.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | /healthz, /api/auth | public health/auth requirement |
+| GET | /api/settings, /api/readiness | true provider/role and connection |
+| GET | /api/stats, /api/evaluation | workspace aggregates and stored evaluation |
+| GET | /api/incidents?limit=&offset= | paginated incidents |
+| POST | /api/incidents | incident intake |
+| GET | /api/incidents/{id} | incident details |
+| GET | /api/incidents/{id}/history | investigation timeline |
+| POST | /api/incidents/{id}/investigate | recall, reflect, plan |
+| POST | /api/incidents/{id}/feedback | versioned outcome + retain |
+| GET | /api/memories?q=&limit=&offset= | searchable outcome events |
+| POST | /api/memories/sync | retry pending outbox |
+| POST | /api/compare | same incident, with/without memory |
+| POST | /api/demo/seed | synthetic history in demo workspace |
+| POST | /api/demo/reset | admin-only demo reset |
+
+## Testing
+
+```sh
+ruff check backend scripts api
+ruff format --check backend scripts api
+pytest -q
+# With isolated local Postgres: set TEST_DATABASE_URL and rerun pytest.
+# Set VERIFY_HINDSIGHT_SDK=1 to require installed SDK signatures.
+node --check public/assets/app.js
+node --check public/assets/api.js
+python scripts/evaluate.py
+python scripts/evaluate_live.py --smoke
+python -m playwright install chromium
+python scripts/browser_playwright.py
+pip-audit
+docker build -t recallops:test .
+```
+
+CI includes Postgres service, SQLite, SDK contract, browser test, dependency audit, Gitleaks scan and Docker build. See [verification log](docs/verification.md) for what actually ran; the CI configuration is not a claim of passing remote CI.
+
+## Judging criteria
+
+| Criterion | Product evidence |
+| --- | --- |
+| Innovation (30%) | Per-attempt learning and before/after comparison with failed-fix warning |
+| Hindsight (25%) | Dedicated banks, tagged Retain/Recall/Reflect, source links |
+| Technical implementation (20%) | Validated read-only agent, retries, persistent outbox, Postgres, CI |
+| UX (15%) | Sign-in, guided demo, timelines, responsive comparison and learning curve |
+| Real-world impact (10%) | Preserve operational knowledge and reduce repeat investigation work; controlled synthetic evaluation, no claimed savings |
+
+## Band AI
+
+**TEAM PLACEHOLDER:** Add the actual Band AI Desktop workflow used, participating members, prompts/actions, and real evidence. Do not claim use without verification.
+
+## Roadmap
+
+Live provider evaluation and capture; distributed rate limits and outbox leases; stronger semantic warning matching; optional mental models/async retains only after verification; enterprise identity and data lifecycle controls.
+
+## License
+
+[MIT](LICENSE).
