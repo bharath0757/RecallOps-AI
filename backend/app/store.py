@@ -265,10 +265,11 @@ class Store:
             refs = db.execute(
                 f"""SELECT COUNT(*) AS total,
                 COUNT(CASE WHEN sync_state='synced' THEN 1 END) AS synced
-                FROM memories WHERE id LIKE 'REF-PM-%'
-                AND {outcome}='reference' AND {dataset}='Postmortems.app'"""
+                FROM memories WHERE id LIKE ?
+                AND {outcome}='reference' AND {dataset}='Postmortems.app'""",
+                ("REF-PM-%",),
             ).fetchone()
-            cases = db.execute("SELECT COUNT(*) AS total FROM incidents WHERE id LIKE 'CASE-LOG-%'").fetchone()
+            cases = db.execute("SELECT COUNT(*) AS total FROM incidents WHERE id LIKE ?", ("CASE-LOG-%",)).fetchone()
         return {
             "postmortems": {"references": refs["total"], "hindsight_synced": refs["synced"]},
             "loghub": {"cases": cases["total"]},

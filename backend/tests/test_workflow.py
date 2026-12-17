@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.config import Settings
+from backend.app.datasets import import_loghub, postmortem_reference
 from backend.app.main import create_app
 from backend.app.memory import ProviderUnavailable
 from backend.app.security import redact
@@ -199,3 +200,19 @@ def test_sync_race_keeps_new_content_pending(client):
     store.feedback(i["id"], {**FEEDBACK, "version": 2})
     store.sync_result(i["id"], "synced", content=old["content"])
     assert store.memories()[0]["sync_state"] == "pending"
+
+
+def test_dataset_inventory_on_configured_database(client, tmp_path):
+    store = client.app.state.store
+    report = postmortem_reference(
+        {"Title": "Database outage", "Company": "Example", "Summary": "Connection pool exhausted"},
+        "https://www.postmortems.app/output/demo.json",
+    )
+    assert store.import_reference(*report)
+    (tmp_path / "HDFS_2k.log").write_text("WARN HDFS", encoding="utf-8")
+    assert import_loghub(store, tmp_path)
+    assert client.post("/api/incidents", json=INPUT).status_code == 201
+    result = client.get("/api/datasets/status")
+    assert result.status_code == 200
+    assert result.json()["postmortems"] == {"references": 1, "hindsight_synced": 0}
+    assert result.json()["loghub"] == {"cases": 1}
