@@ -16,7 +16,9 @@ def main():
         parser.error("Provide KEY or SMOKE_API_KEY")
     if not args.url.startswith("https://"):
         parser.error("Use an HTTPS deployment URL")
-    with httpx.Client(base_url=args.url.rstrip("/"), timeout=300, follow_redirects=False) as client:
+    with httpx.Client(
+        base_url=args.url.rstrip("/"), timeout=300, follow_redirects=False, headers={"Connection": "close"}
+    ) as client:
 
         def call(path, body=None):
             headers = {"X-API-Key": args.key, "X-Workspace": "demo"}

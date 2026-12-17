@@ -1,11 +1,17 @@
 # Verification status — December 17, 2026
 
-Local Windows compatibility environment (Python 3.9.1, existing FastAPI 0.111.0, Pydantic 2.13.4, HTTPX 0.25.0, Ruff 0.16.1): baseline 22 tests passed; upgraded run 31 tests passed, 1 skipped (requires installed pinned SDK). Four offline retrieval smoke cases passed. Chronological offline replay completed all 12 held-out pairs; no model quality claim. Chromium CDP integration passed authenticated sign-in, six routes, seed, intake, escaped content, investigation, feedback, comparison, history timeline, guided demo, mobile overflow and uncaught error checks. This is a local simulator run, not a live Hindsight/Groq run.
+## Local and CI verification
 
-The [GitHub Actions PR run 13](https://github.com/bharath0757/RecallOps-AI/actions/runs/49997318411) passed on December 17, 2026 with Python 3.12 and the pinned Hindsight 1.2.2 SDK. SQLite suite: 32 passed. Postgres suite: 32 passed. Installed SDK signature checks, Ruff lint and formatting, Node syntax, browser simulation test, Chromium Playwright workflow, lexical and chronological evaluation smoke, pip-audit (no known vulnerabilities), Gitleaks, Docker build and container health probe all passed. The runtime and development dependency resolutions from that run are pinned in the requirements files.
+- Local Windows compatibility environment (Python 3.9.1, FastAPI 0.111.0, Pydantic 2.13.4, HTTPX 0.25.0, Ruff 0.16.1): `pytest -q` passed `51 passed, 1 skipped` (the skipped test requires the pinned `hindsight-client` SDK in Python 3.12); `ruff check backend scripts api`, `ruff format --check backend scripts api`, `node --check public/assets/app.js`, `node --check public/assets/api.js`, `scripts/evaluate.py`, `scripts/evaluate_live.py --smoke`, `scripts/test_browser_demo.mjs`, and `scripts/browser_check.py` all passed.
+- GitHub Actions `Verify RecallOps` runs on `main` (Python 3.12 with `hindsight-client==1.2.2`, PostgreSQL 16 service, Playwright Chromium, `pip-audit`, Gitleaks, and Docker container build/health probe) passed across all three jobs (`test`, `secrets`, `container`).
 
-The locked-dependency [PR run 15](https://github.com/bharath0757/RecallOps-AI/actions/runs/49997718360) and [main run 16](https://github.com/bharath0757/RecallOps-AI/actions/runs/49997964844) also passed all jobs.
+## Live production verification (`https://recallops-ai-five.vercel.app`)
 
-Vercel automatically deployed main merge commit 6f96b9c to https://recallops-ai-five.vercel.app and reported READY. Public /healthz returned HTTP 500; the Vercel project had no environment variables configured. This is a deployment build, not operational Hindsight readiness. Cloud Hindsight and Groq inference, authenticated deployed smoke, production bundle size and live evaluation remain unverified. No provider credentials were available and Vercel CLI was absent.
+- Deployment uses FastAPI on Vercel (`python3.12`), Neon PostgreSQL (`DATABASE_URL`), Hindsight (`MEMORY_PROVIDER=hindsight`), and Google Gemini (`LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite`, automatic fallback `gemini-3.1-flash-lite`).
+- Public `/healthz` returned HTTP `200`, unauthenticated `/api/settings` returned HTTP `401`, authenticated `/api/settings` and `/api/readiness` returned HTTP `200`, and `/api/datasets/status` reported 17 Postmortems.app references synchronized to Hindsight, 1 LogHub case, and 5 offline RCAEval import-check cases.
+- Live workspace (`recallops-live`): investigating `CASE-LOG-7c967000980c086ed55f` succeeded (`200`), recalling 8 evidence items (4 linked sources) and reflecting via Hindsight before generating a structured JSON plan with `gemini-3.5-flash-lite`.
+- Demo workspace (`recallops-demo`): `scripts/smoke_deployed.py` passed end-to-end (incident creation, Gemini investigation, Hindsight feedback retention with `sync=synced`, and recall of the newly retained incident in a follow-up investigation). Direct verification of `INC-1F73121596CF` investigation (`200`, `gemini-3.5-flash-lite`, 8 evidence items) and `/api/compare` (`200`, baseline 0 evidence vs. enhanced 8 evidence, both `gemini-3.1-flash-lite` after 503 failover) also succeeded.
 
-Do not claim a deployed or measured live product until the manual smoke and evaluation have succeeded.
+## Remaining notes
+
+- Live `scripts/evaluate_live.py` (20-case chronological Gemini + Hindsight evaluation) and Band AI Desktop / hackathon media deliverables remain separate from deployment verification.

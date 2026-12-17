@@ -151,7 +151,7 @@ Compose binds localhost and uses a SQLite volume in development. For public prod
 | GROQ_API_KEY | empty | required only for Groq |
 | GEMINI_API_KEY | empty | required only for Gemini |
 | LLM_MODEL | provider-specific | gemini-3.8-flash or available Groq model |
-| FALLBACK_MODEL | qwen/qwen3.8-27b | Groq only |
+| FALLBACK_MODEL | provider-specific | `gemini-3.1-flash-lite` for Gemini, `qwen/qwen3.8-27b` for Groq |
 | LLM_URL | http://127.0.0.1:11434 | Ollama only |
 | TRUST_PROXY | false | true on Vercel |
 | ALLOWED_ORIGINS | localhost origins | exact HTTPS deployment origin |
