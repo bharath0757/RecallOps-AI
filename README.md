@@ -8,7 +8,7 @@ On-call engineers repeatedly rediscover the same causes, fixes and failure modes
 
 ## Live demo and judge access
 
-**Production URL:** https://recallops-ai-five.vercel.app — automatic Vercel deployment from main is READY at the platform level, but **not operational yet**. On December 17, 2026, the public health endpoint returned HTTP 500 and the project had no production environment variables configured. Complete the deployment steps below and pass the authenticated smoke before giving judges access. The production configuration requires Postgres, Hindsight and either Groq or Gemini. Supply judge access keys privately; never include them in README, recordings, screenshots or source. Judges are isolated to the shared synthetic demo workspace.
+**Production URL:** https://recallops-ai-five.vercel.app — live FastAPI service backed by Neon Postgres. The public [health endpoint](https://recallops-ai-five.vercel.app/healthz) verifies backend startup; the sign-in page displays the [public dataset inventory](https://recallops-ai-five.vercel.app/api/datasets/status). Sign in privately to access workspace records and run the authenticated provider smoke before giving judges access. Provider configuration alone does not prove Hindsight retain/recall or model inference. Never expose access keys in documentation, recordings or source. Judges are isolated to the shared synthetic demo workspace.
 
 ## 60-second demo
 
@@ -101,9 +101,9 @@ Open http://127.0.0.1:8000. For Hindsight locally set `MEMORY_PROVIDER=hindsight
 
 ## Vercel deployment
 
-The previous static build must be replaced. The file-based ASGI entrypoint `api/index.py` exports FastAPI's app; `public/` is CDN static content. `vercel.json` rewrites API and health paths and sets a 300-second timeout with Fluid Compute enabled. Non-runtime test/docs/eval dataset files are excluded. Vercel's [Python runtime](https://vercel.com/docs/functions/runtimes/python), [FastAPI deployment](https://vercel.com/docs/frameworks/backend/fastapi) and [max duration](https://vercel.com/docs/functions/configuring-functions/duration) documentation were checked December 17, 2026. Final routing and bundle size must be verified in a real deployment.
+Production serves the checked-in live frontend rather than the browser-only simulator. The file-based ASGI entrypoint `api/index.py` exports FastAPI's app; `public/` is CDN static content. `vercel.json` rewrites API and health paths and sets a 300-second timeout with Fluid Compute enabled. Non-runtime test/docs/eval dataset files are excluded. Vercel's [Python runtime](https://vercel.com/docs/functions/runtimes/python), [FastAPI deployment](https://vercel.com/docs/frameworks/backend/fastapi) and [max duration](https://vercel.com/docs/functions/configuring-functions/duration) documentation were checked December 17, 2026. The dependency list in pyproject.toml mirrors requirements.txt and is tested for parity.
 
-1. Import/choose this GitHub repo in Vercel; set root to repository root, clear legacy static Build Command/Output Directory/Install Command overrides, use file-based Python functions, and enable Fluid Compute.
+1. Import/choose this GitHub repo in Vercel; set root to repository root, use file-based Python functions and enable Fluid Compute. The checked-in vercel.json selects public/ and overrides the legacy static build.
 2. Provision Neon Postgres through the Vercel Marketplace (or use another hosted Postgres). Set `DATABASE_URL` to its TLS connection string. App creates idempotent tables and schemas at startup, so the DB role needs permission to create tables/schemas.
 3. Create separate Hindsight Cloud bank names and API key, and obtain either a Gemini or Groq key. Configure production env variables below in Vercel. Generate distinct long random admin/judge keys locally. Do not commit keys.
 4. Set `ALLOWED_ORIGINS` to the actual HTTPS project domain. Link and deploy:

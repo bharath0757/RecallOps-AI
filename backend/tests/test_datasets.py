@@ -73,3 +73,29 @@ def test_loghub_case_is_open_and_idempotent(tmp_path):
     assert "LogHub" in case["description"]
     assert "WARN HDFS" in case["logs"]
     assert not store.memories()
+
+
+def test_public_dataset_status_excludes_private_records_and_answers(tmp_path):
+    app = create_app(Settings(database=str(tmp_path / "workspace.db"), api_key="a" * 32))
+    store = app.state.store
+    record = postmortem_reference(
+        {"Title": "Database outage", "Company": "Example", "Summary": "Pool exhausted"},
+        "https://www.postmortems.app/output/test.json",
+    )
+    assert store.import_reference(*record)
+    (tmp_path / "HDFS_2k.log").write_text("WARN HDFS connection interrupted", encoding="utf-8")
+    assert import_loghub(store, tmp_path)
+    store.create({"title": "Private incident", "service": "internal"})
+    with TestClient(app) as client:
+        response = client.get("/api/datasets/status")
+        assert response.status_code == 200
+        status = response.json()
+        assert status["postmortems"] == {"references": 1, "hindsight_synced": 0}
+        assert status["loghub"] == {"cases": 1}
+        assert status["rcaeval"]["model_accuracy_measured"] is False
+        assert "Private incident" not in response.text
+        assert "Pool exhausted" not in response.text
+        assert "WARN HDFS" not in response.text
+        assert "answer_key" not in response.text
+        assert client.get("/api/memories").status_code == 401
+        assert client.get("/api/incidents").status_code == 401

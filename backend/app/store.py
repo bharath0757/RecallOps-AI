@@ -257,6 +257,23 @@ class Store:
             else:
                 db.execute("UPDATE memories SET sync_state=?,sync_error=? WHERE id=?", (state, error, identifier))
 
+    def public_dataset_counts(self):
+        """Aggregate only the known public-source records, never private incident data."""
+        with self.connection() as db:
+            outcome = "payload::jsonb->>'outcome'" if self.url else "json_extract(payload,'$.outcome')"
+            dataset = "payload::jsonb->>'dataset'" if self.url else "json_extract(payload,'$.dataset')"
+            refs = db.execute(
+                f"""SELECT COUNT(*) AS total,
+                COUNT(CASE WHEN sync_state='synced' THEN 1 END) AS synced
+                FROM memories WHERE id LIKE 'REF-PM-%'
+                AND {outcome}='reference' AND {dataset}='Postmortems.app'"""
+            ).fetchone()
+            cases = db.execute("SELECT COUNT(*) AS total FROM incidents WHERE id LIKE 'CASE-LOG-%'").fetchone()
+        return {
+            "postmortems": {"references": refs["total"], "hindsight_synced": refs["synced"]},
+            "loghub": {"cases": cases["total"]},
+        }
+
     def stats(self):
         with self.connection() as db:
             counts = db.execute(

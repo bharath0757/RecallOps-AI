@@ -15,3 +15,6 @@
 .learning-curve text { fill:currentColor; font-size:12px; }
 :focus-visible { outline: 3px solid #b8a8ff; outline-offset: 4px; }
 [aria-busy="true"] { cursor: progress; }
+
+.dataset-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:16px 0; }
+@media(max-width:720px) { .dataset-grid { grid-template-columns:1fr; } }

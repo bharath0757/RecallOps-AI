@@ -4,7 +4,7 @@ const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = (value) => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const titles = { overview: 'Overview', incidents: 'Incident workspace', memories: 'Memory explorer', history: 'Incident history', analytics: 'Learning analytics', compare: 'Comparison lab', settings: 'Settings & connections' };
-let state = { incidents: [], memories: [], stats: {}, settings: {}, selected: null, comparison: null, history: [], evaluation: null, demoStep: '', memoryOffset: 0 };
+let state = { incidents: [], memories: [], stats: {}, settings: {}, selected: null, comparison: null, history: [], evaluation: null, datasetStatus: null, demoStep: '', memoryOffset: 0 };
 let loading = false;
 let renderVersion = 0;
 let authenticated = false;
@@ -31,6 +31,16 @@ function stats() {
     ['Investigations', s.investigations ?? 0, 'Saved investigation plans', '↗', 'blue'],
   ].map(([label, value, note, icon, color]) => `<article class="stat"><div class="stat-label">${label}<span class="stat-icon ${color}">${icon}</span></div><strong>${value}</strong><small>${note}</small></article>`).join('')}</div>`;
 }
+function datasetPanel() {
+  const d = state.datasetStatus;
+  if (!d) return '<section class="panel content-panel"><h2>Dataset availability</h2><p class="muted">Live dataset counts are unavailable. Refresh to retry.</p></section>';
+  const rc = d.rcaeval || {};
+  return `<section class="panel content-panel"><h2>Dataset availability</h2><p class="muted">Public-source data in the live deployment. Private workspace records require an access key.</p><div class="dataset-grid">
+    <article class="stat"><div class="stat-label">Postmortems.app</div><strong>${esc(d.postmortems.references)}</strong><small>External references · ${esc(d.postmortems.hindsight_synced)} synchronized to Hindsight</small></article>
+    <article class="stat"><div class="stat-label">LogHub</div><strong>${esc(d.loghub.cases)}</strong><small>Investigation cases · not verified outcomes</small></article>
+    <article class="stat"><div class="stat-label">RCAEval</div><strong>${esc(rc.offline_cases_imported ?? '—')}</strong><small>Cases imported in isolated local validation · no accuracy claim</small></article>
+  </div>${rc.duplicate_cases_on_rerun === 0 ? '<p class="muted">RCAEval importer: zero duplicates on repeat import. Benchmark answers stay offline.</p>' : ''}</section>`;
+}
 function incidentRows(incidents) {
   if (!incidents.length) return empty('A clean slate', 'Create an incident or load the synthetic demo to begin.');
   return `<div class="table-wrap"><table><thead><tr><th>Incident</th><th>Service</th><th>Severity</th><th>Status</th><th>Created</th><th><span class="sr-only">Open</span></th></tr></thead><tbody>${incidents.map(i => `<tr><td><button class="row-title" data-open="${esc(i.id)}">${esc(i.title)}</button><small class="mono">${esc(i.id)}</small></td><td><span class="service-tag">${esc(i.service)}</span></td><td>${badge(i.severity)}</td><td>${badge(i.status, i.status === 'resolved' ? 'green' : 'purple')}</td><td class="muted">${date(i.created_at)}</td><td><button class="icon-button" data-open="${esc(i.id)}" aria-label="Open ${esc(i.title)}">↗</button></td></tr>`).join('')}</tbody></table></div>`;
@@ -38,7 +48,7 @@ function incidentRows(incidents) {
 function overview() {
   return head('YOUR OPERATIONS, WITH CONTEXT', 'A little wiser. Every incident.', 'Turn today’s investigations into tomorrow’s institutional knowledge.', '<div class="hero-actions">' + newButton() + '<button class="button secondary" data-guided>60-second demo</button></div>') +
     (state.demoStep ? `<section class="panel content-panel" role="status" aria-live="polite"><h2>Guided learning demo</h2><p>${esc(state.demoStep)}</p></section>` : '') +
-    `<div class="hero"><div class="hero-copy"><div class="hero-label"><span class="dot"></span> CONTINUOUS LEARNING</div><h2>Your best engineer’s experience.<br>Available to the whole team.</h2><p>Connect the dots between past failures and current incidents.<br>Recall what worked. Learn from what didn’t.</p><div class="hero-actions"><a class="button light" href="#compare">Explore the comparison lab <span>↗</span></a><a class="text-link" href="#memories">View memory →</a></div></div><div class="memory-orbit" aria-hidden="true"><div class="orbit one"></div><div class="orbit two"></div><div class="orbit three"></div><div class="orbit-core">R<span>RECALL</span></div><span class="orbit-tag tag-one">↙ Past incidents</span><span class="orbit-tag tag-two">✓ Verified outcomes</span><span class="orbit-tag tag-three">↗ Better context</span><i class="orbit-dot d1"></i><i class="orbit-dot d2"></i></div></div>` + stats() +
+    `<div class="hero"><div class="hero-copy"><div class="hero-label"><span class="dot"></span> CONTINUOUS LEARNING</div><h2>Your best engineer’s experience.<br>Available to the whole team.</h2><p>Connect the dots between past failures and current incidents.<br>Recall what worked. Learn from what didn’t.</p><div class="hero-actions"><a class="button light" href="#compare">Explore the comparison lab <span>↗</span></a><a class="text-link" href="#memories">View memory →</a></div></div><div class="memory-orbit" aria-hidden="true"><div class="orbit one"></div><div class="orbit two"></div><div class="orbit three"></div><div class="orbit-core">R<span>RECALL</span></div><span class="orbit-tag tag-one">↙ Past incidents</span><span class="orbit-tag tag-two">✓ Verified outcomes</span><span class="orbit-tag tag-three">↗ Better context</span><i class="orbit-dot d1"></i><i class="orbit-dot d2"></i></div></div>` + stats() + datasetPanel() +
     `<div class="overview-grid"><section class="panel"><div class="panel-head"><div><h2>Recent incidents</h2><p>Investigations across your workspace</p></div><a href="#incidents" class="text-link">View all →</a></div>${incidentRows(state.incidents.slice(0, 5))}</section><section class="panel activity"><div class="panel-head"><div><h2>The memory loop</h2><p>Experience that stays with your team</p></div><span class="purple-text">◈</span></div><div class="loop"><div><span class="loop-icon">↓</span><h3>Retain</h3><p>Save verified outcomes, causes and failed approaches.</p></div><div><span class="loop-icon">⌕</span><h3>Recall</h3><p>Find relevant experience when a new incident appears.</p></div><div><span class="loop-icon">✧</span><h3>Reflect</h3><p>Reason with history. Verify the next step together.</p></div></div><div class="panel-foot">${esc(state.settings.memory_label || 'Connecting to memory')}</div></section></div>` +
     (state.incidents.length ? '' : `<div class="demo-callout"><div><strong>See the learning loop in action</strong><p>Load six clearly labeled synthetic incidents. No external systems are touched.</p></div><button class="button secondary" data-seed>Load demo workspace →</button></div>`);
 }
@@ -100,7 +110,7 @@ function currentPage() { const name = location.hash.slice(1).split('/')[0]; retu
 function render() {
   if (!authenticated) {
     $('#mode').textContent = 'Sign in';
-    $('#main').innerHTML = `<section class="panel content-panel login-card"><h1>Sign in to RecallOps AI</h1><p>Enter the administrator or judge access key supplied by Zero Lantency.</p><form id="auth-form"><label>Workspace access key<input name="key" type="password" autocomplete="off" required></label><button class="button primary" type="submit">Sign in</button></form></section>`;
+    $('#main').innerHTML = `<section class="panel content-panel login-card"><h1>Sign in to RecallOps AI</h1><p>Enter the administrator or judge access key supplied by Zero Lantency.</p><form id="auth-form"><label>Workspace access key<input name="key" type="password" autocomplete="off" required></label><button class="button primary" type="submit">Sign in</button></form></section><div id="dataset-status">${datasetPanel()}</div>`;
     return;
   }
   const page = currentPage();
@@ -117,10 +127,10 @@ function render() {
 }
 async function refresh() {
   const version = ++renderVersion;
-  const [settings, incidents, memories, stats, evaluation] = await Promise.all([api('/settings'), api('/incidents?limit=200'), api('/memories'), api('/stats'), api('/evaluation')]);
+  const [settings, incidents, memories, stats, evaluation, datasetStatus] = await Promise.all([api('/settings'), api('/incidents?limit=200'), api('/memories'), api('/stats'), api('/evaluation'), api('/datasets/status').catch(() => null)]);
   if (version !== renderVersion) return;
   authenticated = true;
-  state = { ...state, settings, incidents, memories, stats, evaluation, memoryOffset: 0 };
+  state = { ...state, settings, incidents, memories, stats, evaluation, datasetStatus, memoryOffset: 0 };
   render();
 }
 async function action(button, label, task) {
@@ -207,3 +217,5 @@ async function guidedDemo() {
   location.hash = 'compare'; render();
 }
 refresh().catch(error => { if (error.status === 401) { authenticated = false; render(); $('#auth-form input').focus(); } else { $('#main').innerHTML = '<section class="panel content-panel"><h1>Unable to connect</h1><p>Refresh to retry the workspace connection.</p></section>'; } toast(error.message, true); });
+
+api('/datasets/status').then(datasetStatus => { state.datasetStatus = datasetStatus; const target = $('#dataset-status'); if (target) target.innerHTML = datasetPanel(); }).catch(() => {});

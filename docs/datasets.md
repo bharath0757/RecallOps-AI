@@ -22,3 +22,15 @@ Reference IDs are deterministic and reimports skip existing records. Actual prov
 For the Docker Compose deployment, run the importer inside the rebuilt container (`docker compose exec recallops python -m backend.app.datasets --postmortems 20 --loghub`) so the data lands in its persisted volume rather than the host SQLite database. Use the same environment/provider settings as the application. The AIOps Challenge 2020 dataset is not imported by this pipeline: it has separate non-commercial research terms and a different telemetry format.
 
 For persistent deployment, run the importer in a trusted operator environment with the same DATABASE_URL and settings as the backend. The --database override always selects a separate local SQLite store; RCAEval requires that override and cannot be synced to the live bank. Do not import raw datasets into the frontend or commit cache contents.
+
+
+## Deployment verification
+
+The sign-in page and dashboard show `/api/datasets/status`: aggregate counts of
+public Postmortems.app reference memories and LogHub cases in the live workspace,
+plus the recorded isolated RCAEval import check. No incident contents, private
+record counts, provider keys, or benchmark answers are returned by this route.
+The authenticated Memory Explorer and incident workspace contain the actual
+records; a reference marked pending has not been retained in Hindsight. The
+RCAEval count is local import evidence, not a model performance result or a
+production benchmark corpus.

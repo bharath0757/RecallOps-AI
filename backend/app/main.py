@@ -203,6 +203,20 @@ def create_app(settings=None, schema=None):
     def auth_info():
         return {"auth_required": bool(settings.api_key)}
 
+    @app.get("/api/datasets/status")
+    def public_dataset_status():
+        # Intentionally public: only counts of the approved public datasets and
+        # aggregate offline import evidence. All record APIs remain authenticated.
+        counts = primary.store.public_dataset_counts()
+        report = ROOT / "results" / "dataset-import-summary.json"
+        offline = json.loads(report.read_text(encoding="utf-8"))["rcaeval"] if report.is_file() else {}
+        counts["rcaeval"] = {
+            "offline_cases_imported": offline.get("offline_cases_imported"),
+            "duplicate_cases_on_rerun": offline.get("duplicate_cases_on_rerun"),
+            "model_accuracy_measured": False,
+        }
+        return counts
+
     @app.get("/api/settings", dependencies=[Depends(authorize)])
     def configuration(request: Request):
         ctx = request.state.ctx

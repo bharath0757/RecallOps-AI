@@ -1,0 +1,8 @@
+{
+  "rcaeval": {
+    "offline_cases_imported": 5,
+    "duplicate_cases_on_rerun": 0,
+    "scope": "isolated local evaluation database; import validation only",
+    "model_accuracy_measured": false
+  }
+}
