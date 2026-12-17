@@ -38,7 +38,7 @@ def main():
                 page.get_by_role("button", name="New incident").click()
                 page.locator('[name="title"]').fill("Browser database timeout")
                 page.locator('[name="service"]').fill("browser-api")
-                page.locator('[name="description"]').fill("Database connection pool exhausted after deployment")
+                page.locator('textarea[name="description"]').fill("Database connection pool exhausted after deployment")
                 page.get_by_role("button", name="Create incident").click()
                 page.get_by_role("button", name="Investigate incident").click()
                 page.locator(".analysis-top").wait_for()
