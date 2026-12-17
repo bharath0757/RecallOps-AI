@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { api } from '../frontend/browser-demo.js';
+
+const storage = new Map();
+Object.defineProperty(globalThis, 'localStorage', { value: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }, configurable: true });
+const seed = JSON.parse(await readFile(new URL('../datasets/historical_incidents.json', import.meta.url), 'utf8'));
+globalThis.fetch = async () => ({ ok: true, json: async () => seed });
+
+assert.equal((await api('/settings')).browser_demo, true);
+assert.equal((await api('/stats')).incidents, 0);
+assert.equal((await api('/demo/seed', {})).incidents, seed.length);
+assert.equal((await api('/demo/seed', {})).incidents, seed.length);
+const compared = await api('/compare', { incident_id: 'DEMO-1002' });
+assert.equal(compared.baseline.evidence.length, 0);
+assert.ok(compared.enhanced.evidence.some(item => item.source_id === 'DEMO-1001'));
+const i = await api('/incidents', { title: 'Database pool timeout', service: 'orders-api', description: 'Database connection pool exhausted during replica scaling', logs: 'password=secretvalue' });
+assert.ok(i.logs.includes('[REDACTED]'));
+assert.ok(!i.logs.includes('secretvalue'));
+const investigated = await api(`/incidents/${i.id}/investigate`, {});
+assert.ok(investigated.analysis.evidence.length);
+await assert.rejects(api(`/incidents/${i.id}/feedback`, { version: 1 }), /changed/);
+const outcome = await api(`/incidents/${i.id}/feedback`, { version: investigated.version, outcome: 'resolved', root_cause: 'Too many aggregate database connections', resolution: 'Reduced per-replica pool after verification', failed_attempts: 'Worker restarts', duration_minutes: 12 });
+assert.equal(outcome.sync, 'local');
+assert.equal(outcome.incident.status, 'resolved');
+assert.ok((await api('/memories')).some(item => item.incident_id === i.id));
+assert.equal((await api('/stats')).synced, 0);
+assert.equal((await api(`/incidents/${i.id}`)).feedback.duration_minutes, 12);
+await api('/demo/reset', {});
+assert.equal((await api('/stats')).incidents, 0);
+console.log('Browser demo: seed, retrieval, comparison, redaction, investigation, feedback, version conflict, persistence and reset passed.');

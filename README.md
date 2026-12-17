@@ -105,6 +105,14 @@ On Windows, `python scripts/browser_check.py` can use installed Chrome with no a
 
 ## Deploy
 
+### Vercel interactive demo (no backend or credentials required)
+
+Run `node scripts/build_vercel.mjs` to build the public demo into `vercel-output/`; `vercel.json` configures the static build. This mode uses a separate browser-local transport, the same UI, the synthetic dataset, deterministic investigation planning and lexical memory retrieval. It does not connect to Hindsight, use an LLM, or share data across browsers. Use fictional incidents only. Settings can reset the browser-local workspace. The actual FastAPI application and Hindsight adapter below remain unchanged and are needed for the live agent.
+
+Verify the browser transport with `node scripts/test_browser_demo.mjs`.
+
+### Full backend with persistent storage
+
 Set a randomly generated `APP_API_KEY` of at least 32 characters in `.env`, then:
 
 ```sh
