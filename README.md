@@ -8,7 +8,7 @@ On-call engineers repeatedly rediscover the same causes, fixes and failure modes
 
 ## Live demo and judge access
 
-**Production URL:** https://recallops-ai-five.vercel.app — automatic Vercel deployment from main is READY at the platform level, but **not operational yet**. On December 17, 2026, the public health endpoint returned HTTP 500 and the project had no production environment variables configured. Complete the deployment steps below and pass the authenticated smoke before giving judges access. The production configuration requires Postgres, Hindsight and Groq. Supply judge access keys privately; never include them in README, recordings, screenshots or source. Judges are isolated to the shared synthetic demo workspace.
+**Production URL:** https://recallops-ai-five.vercel.app — automatic Vercel deployment from main is READY at the platform level, but **not operational yet**. On December 17, 2026, the public health endpoint returned HTTP 500 and the project had no production environment variables configured. Complete the deployment steps below and pass the authenticated smoke before giving judges access. The production configuration requires Postgres, Hindsight and either Groq or Gemini. Supply judge access keys privately; never include them in README, recordings, screenshots or source. Judges are isolated to the shared synthetic demo workspace.
 
 ## 60-second demo
 
@@ -29,8 +29,8 @@ flowchart TD
     API --> Agent[Read-only planner]
     Agent --> Recall[Hindsight Recall]
     Recall --> Reflect[Hindsight Reflect]
-    Reflect --> Groq[Groq plan]
-    Groq --> API
+    Reflect --> Planner[Groq or Gemini plan]
+    Planner --> API
     Feedback[Engineer outcome] --> DB
     DB --> Outbox[Durable pending outcome]
     Outbox --> Retain[Hindsight Retain]
@@ -54,7 +54,7 @@ flowchart TD
 
 The evaluation dataset contains 20 fictional incidents across services: 8 chronological history incidents and 12 held-out incidents, including recurring failures and previously unseen causes. Both comparison arms use the same incident before its outcome is exposed. Each arm records actual model, evidence count, keyword rubric hit@1/hit@3 over ranked hypotheses, and failed-fix warning. Different actual fallback models are flagged. The results file contains timestamps, provider/model provenance and per-case outcomes. The analytics curve plots cumulative hit@1 by held-out incident order; it is synthetic evidence, not production accuracy.
 
-No live results are available yet. Generate them with configured Hindsight and Groq credentials:
+No live results are available yet. Generate them with configured Hindsight and Groq or Gemini credentials:
 
 ```sh
 python scripts/evaluate_live.py
@@ -64,7 +64,19 @@ This creates a fresh evaluation bank and temporary SQLite database, separate fro
 
 ## Planner and guardrails
 
-Production uses Groq `openai/gpt-oss-120b` with configurable fallback. The requested former Qwen 3 32B model was [retired July 17, 2026](https://console.groq.com/docs/deprecations), so the default fallback is `qwen/qwen3.8-27b`; override it with an available JSON-capable model. Model errors trigger fallback; rate limits trigger one short retry per model; validation errors trigger up to two repair prompts. JSON fences and think blocks are stripped, output validated, then individual strings redacted. Evidence citations are checked against retrieved IDs. A lexical similarity guard warns if a plan resembles a recalled failed approach. It is advisory and can miss paraphrases or overmatch.
+Production supports Gemini and Groq. The Groq default remains `openai/gpt-oss-120b` with configurable fallback. The requested former Qwen 3 32B model was [retired July 17, 2026](https://console.groq.com/docs/deprecations), so the default fallback is `qwen/qwen3.8-27b`; override it with an available JSON-capable model. Model errors trigger fallback; rate limits trigger one short retry per model; validation errors trigger up to two repair prompts. JSON fences and think blocks are stripped, output validated, then individual strings redacted. Evidence citations are checked against retrieved IDs. A lexical similarity guard warns if a plan resembles a recalled failed approach. It is advisory and can miss paraphrases or overmatch.
+
+Gemini uses Google's Generate Content REST API with a server-only key in the authentication header, JSON response mode, constrained output and the same local validation/repair/citation checks as Groq. It reports the returned model version when available and never silently falls back to another provider. Gemini 3.8 Flash is a supported model; availability and free quota depend on the API project. Do not enable billing or send confidential production data without approval. See [Gemini API model list](https://ai.google.dev/gemini-api/docs/models) and [pricing](https://ai.google.dev/gemini-api/docs/pricing).
+
+To enable Gemini in an ignored local .env (or the Vercel server environment):
+
+```dotenv
+LLM_PROVIDER=gemini
+LLM_MODEL=gemini-3.8-flash
+GEMINI_API_KEY=
+```
+
+Set the real key privately; the correct variable name is GEMINI_API_KEY (not GEMINI_API_). Do not put keys in code or browser fields. Production still requires Hindsight and persistent Postgres. Demo memory plus Gemini is a local-only mode, not a live Hindsight integration.
 
 The offline mode is an explicit simulator; it makes no LLM call. Ollama is optional for local development. There are no shell tools or infrastructure actions.
 
@@ -93,7 +105,7 @@ The previous static build must be replaced. The file-based ASGI entrypoint `api/
 
 1. Import/choose this GitHub repo in Vercel; set root to repository root, clear legacy static Build Command/Output Directory/Install Command overrides, use file-based Python functions, and enable Fluid Compute.
 2. Provision Neon Postgres through the Vercel Marketplace (or use another hosted Postgres). Set `DATABASE_URL` to its TLS connection string. App creates idempotent tables and schemas at startup, so the DB role needs permission to create tables/schemas.
-3. Create separate Hindsight Cloud bank names and API key, and obtain a Groq key. Configure production env variables below in Vercel. Generate distinct long random admin/judge keys locally. Do not commit keys.
+3. Create separate Hindsight Cloud bank names and API key, and obtain either a Gemini or Groq key. Configure production env variables below in Vercel. Generate distinct long random admin/judge keys locally. Do not commit keys.
 4. Set `ALLOWED_ORIGINS` to the actual HTTPS project domain. Link and deploy:
 
 ```sh
@@ -110,7 +122,7 @@ vercel --prod
 python scripts/smoke_deployed.py https://recallops-ai-five.vercel.app
 ```
 
-The GitHub Actions workflow **Smoke deployed RecallOps** accepts an HTTPS URL and reads the repository secret `SMOKE_API_KEY`. It checks health, authentication, actual Groq inference, feedback retention, and source recall in Hindsight. Verify login/demo in a browser and record the URL only after passing.
+The GitHub Actions workflow **Smoke deployed RecallOps** accepts an HTTPS URL and reads the repository secret `SMOKE_API_KEY`. It checks health, authentication, actual configured Gemini or Groq inference, feedback retention, and source recall in Hindsight. Verify login/demo in a browser and record the URL only after passing.
 
 ## Docker self-hosting
 
@@ -135,10 +147,11 @@ Compose binds localhost and uses a SQLite volume in development. For public prod
 | HINDSIGHT_API_KEY | empty | server key |
 | HINDSIGHT_BANK | recallops-live | dedicated live bank |
 | HINDSIGHT_BANK_DEMO | recallops-demo | distinct synthetic bank |
-| LLM_PROVIDER | none | groq |
-| GROQ_API_KEY | empty | server key |
-| LLM_MODEL | openai/gpt-oss-120b | available Groq model |
-| FALLBACK_MODEL | qwen/qwen3.8-27b | available fallback |
+| LLM_PROVIDER | none | gemini or groq |
+| GROQ_API_KEY | empty | required only for Groq |
+| GEMINI_API_KEY | empty | required only for Gemini |
+| LLM_MODEL | provider-specific | gemini-3.8-flash or available Groq model |
+| FALLBACK_MODEL | qwen/qwen3.8-27b | Groq only |
 | LLM_URL | http://127.0.0.1:11434 | Ollama only |
 | TRUST_PROXY | false | true on Vercel |
 | ALLOWED_ORIGINS | localhost origins | exact HTTPS deployment origin |

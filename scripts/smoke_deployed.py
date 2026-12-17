@@ -1,4 +1,4 @@
-"""Authenticated end-to-end smoke for an actual deployed Hindsight/Groq service."""
+"""Authenticated end-to-end smoke for an actual deployed Hindsight/Groq or Gemini service."""
 
 import argparse
 import os
@@ -31,7 +31,8 @@ def main():
         assert client.get("/api/settings").status_code == 401, "Authentication not enforced"
         config = call("/api/settings")
         assert config["workspace"] == "demo" and config["memory_provider"] == "hindsight"
-        assert config["llm_provider"] == "groq"
+        provider = config["llm_provider"]
+        assert provider in {"groq", "gemini"}
         assert call("/api/readiness")["available"]
         marker = uuid4().hex[:8]
         payload = {
@@ -44,7 +45,8 @@ def main():
         }
         first = call("/api/incidents", payload)
         plan = call(f"/api/incidents/{first['id']}/investigate", {})
-        assert plan["analysis"]["planner"] == "groq"
+        assert plan["analysis"]["planner"] == provider
+        assert plan["analysis"]["model"] != "deterministic-demo"
         saved = call(
             f"/api/incidents/{first['id']}/feedback",
             {
@@ -60,9 +62,10 @@ def main():
             "/api/incidents", {**payload, "title": f"Synthetic smoke {marker}: payment connection pool exhausted"}
         )
         result = call(f"/api/incidents/{related['id']}/investigate", {})["analysis"]
+        assert result["planner"] == provider and result["model"] != "deterministic-demo"
         assert any(e["source_id"] == first["id"] for e in result["evidence"]), "Retained source was not recalled"
         assert call(f"/api/incidents/{first['id']}")["status"] == "resolved"
-        print(f"Live Hindsight retain/recall and Groq smoke passed; actual model: {result['model']}")
+        print(f"Live Hindsight retain/recall and {provider} smoke passed; actual model: {result['model']}")
 
 
 if __name__ == "__main__":

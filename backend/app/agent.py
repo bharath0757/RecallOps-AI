@@ -21,6 +21,33 @@ Mention failed previous fixes where relevant. Never claim an incident is resolve
 Do not fabricate history or cite evidence not provided. Require human verification."""
 
 
+def gemini_request(client, settings, model, messages):
+    # Fixed provider origin and header-based credentials. No tools, redirects or cross-provider fallback.
+    response = client.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        headers={"x-goog-api-key": settings.gemini_key},
+        json={
+            "systemInstruction": {"parts": [{"text": SYSTEM}]},
+            "contents": [{"role": "user", "parts": [{"text": m["content"]} for m in messages[1:]]}],
+            "generationConfig": {
+                "maxOutputTokens": 4000,
+                "responseMimeType": "application/json",
+            },
+        },
+    )
+    response.raise_for_status()
+    body = response.json()
+    candidate = body["candidates"][0]
+    if candidate.get("finishReason") != "STOP":
+        raise ValueError("Gemini did not complete the plan")
+    text = "".join(part["text"] for part in candidate["content"]["parts"] if "text" in part and not part.get("thought"))
+    if not text:
+        raise ValueError("Gemini returned no plan")
+    version = body.get("modelVersion")
+    actual_model = version if isinstance(version, str) and re.fullmatch(r"gemini-[a-z0-9.-]{1,100}", version) else model
+    return text, actual_model
+
+
 def parse_plan(text, evidence):
     text = re.sub(r"<think\b[^>]*>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
     text = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", text, flags=re.IGNORECASE).strip()
@@ -123,6 +150,7 @@ class Agent:
                     rate_retry = False
                     while True:
                         try:
+                            actual_model = model
                             if self.settings.llm_provider == "ollama":
                                 response = client.post(
                                     self.settings.llm_url + "/api/chat",
@@ -136,6 +164,8 @@ class Agent:
                                 )
                                 response.raise_for_status()
                                 text = response.json()["message"]["content"]
+                            elif self.settings.llm_provider == "gemini":
+                                text, actual_model = gemini_request(client, self.settings, model, messages)
                             else:
                                 response = client.post(
                                     "https://api.groq.com/openai/v1/chat/completions",
@@ -156,10 +186,10 @@ class Agent:
                                 time.sleep(1)
                                 continue
                             break
-                        except (httpx.HTTPError, KeyError, ValueError, TypeError):
+                        except (httpx.HTTPError, KeyError, ValueError, TypeError, IndexError, AttributeError):
                             break
                         try:
-                            return parse_plan(text, memories), model
+                            return parse_plan(text, memories), actual_model
                         except (ValidationError, ValueError, TypeError) as exc:
                             if repairs >= 2:
                                 break

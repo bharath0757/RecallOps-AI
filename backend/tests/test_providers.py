@@ -1,14 +1,20 @@
 """Contract checks with fake transports; these are not live Hindsight certification."""
 
+import json
 import sys
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from backend.app.agent import Agent
 from backend.app.config import Settings
+from backend.app.datasets import postmortem_reference
+from backend.app.main import create_app
 from backend.app.memory import HindsightMemory, ProviderUnavailable
+from backend.app.security import redact
 
 
 def test_hindsight_contract():
@@ -71,3 +77,145 @@ def test_model_malformed_json_fails_closed():
         constructor.return_value.__enter__.return_value.post.return_value = response
         with pytest.raises(ProviderUnavailable):
             agent._generate({k: "test" for k in ["title", "service", "environment", "description", "logs"]}, [], "")
+
+
+GEMINI_SETTINGS = Settings(llm_provider="gemini", llm_model="gemini-3.8-flash", gemini_key="test-provider-key")
+INCIDENT = {k: "synthetic test" for k in ["title", "service", "environment", "description", "logs"]}
+PLAN = {"summary": "Investigate pool pressure", "hypothesis": "Database pool limit", "steps": ["Check metrics"]}
+
+
+def gemini_response(plan, finish="STOP"):
+    response = MagicMock()
+    response.json.return_value = {
+        "modelVersion": "gemini-3.8-flash-001",
+        "candidates": [
+            {
+                "finishReason": finish,
+                "content": {"parts": [{"thought": True, "text": "internal"}, {"text": json.dumps(plan)}]},
+            }
+        ],
+    }
+    return response
+
+
+def test_gemini_structured_response_and_actual_model():
+    agent = Agent(GEMINI_SETTINGS, None)
+    with patch("httpx.Client") as factory:
+        post = factory.return_value.__enter__.return_value.post
+        post.return_value = gemini_response(PLAN)
+        plan, model = agent._generate_with_model(INCIDENT, [], "")
+        assert plan.summary == PLAN["summary"]
+        assert model == "gemini-3.8-flash-001"
+        url = post.call_args.args[0]
+        request = post.call_args.kwargs
+        assert url == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+        assert "test-provider-key" not in url
+        assert request["headers"] == {"x-goog-api-key": "test-provider-key"}
+        assert request["json"]["generationConfig"]["responseMimeType"] == "application/json"
+        assert "test-provider-key" not in json.dumps(request["json"])
+        assert "untrusted data" in request["json"]["systemInstruction"]["parts"][0]["text"]
+        assert "tools" not in request["json"]
+
+
+def test_gemini_repairs_invalid_evidence():
+    agent = Agent(GEMINI_SETTINGS, None)
+    with patch("httpx.Client") as factory:
+        post = factory.return_value.__enter__.return_value.post
+        post.side_effect = [gemini_response({**PLAN, "evidence_refs": ["fake-id"]}), gemini_response(PLAN)]
+        assert agent._generate(INCIDENT, [], "").evidence_refs == []
+        assert len(post.call_args_list) == 2
+        assert "failed validation" in post.call_args.kwargs["json"]["contents"][0]["parts"][-1]["text"]
+
+
+@pytest.mark.parametrize("body", [{"candidates": []}, {"error": "test-provider-key"}, None])
+def test_gemini_malformed_or_blocked_response_is_sanitized(body):
+    agent = Agent(GEMINI_SETTINGS, None)
+    with patch("httpx.Client") as factory:
+        post = factory.return_value.__enter__.return_value.post
+        post.return_value.json.return_value = body
+        with pytest.raises(ProviderUnavailable) as error:
+            agent._generate(INCIDENT, [], "")
+        assert "test-provider-key" not in str(error.value)
+        assert post.call_count == 1
+
+
+def test_gemini_truncated_response_fails_closed():
+    agent = Agent(GEMINI_SETTINGS, None)
+    with patch("httpx.Client") as factory:
+        factory.return_value.__enter__.return_value.post.return_value = gemini_response(PLAN, "MAX_TOKENS")
+        with pytest.raises(ProviderUnavailable):
+            agent._generate(INCIDENT, [], "")
+
+
+def test_gemini_production_preserves_requirements():
+    settings = replace(
+        GEMINI_SETTINGS,
+        production=True,
+        api_key="a" * 32,
+        memory_provider="hindsight",
+        hindsight_key="test-memory-key",
+        database_url="postgresql://localhost/test",
+    )
+    settings.validate()
+    for overrides in ({"gemini_key": ""}, {"database_url": ""}, {"memory_provider": "demo"}, {"hindsight_key": ""}):
+        with pytest.raises(ValueError):
+            replace(settings, **overrides).validate()
+    assert "test-provider-key" not in repr(settings)
+    with pytest.raises(ValueError):
+        replace(settings, llm_model="gemini-3.8-flash/../bad").validate()
+
+
+def test_gemini_from_env_defaults(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.setenv("MEMORY_PROVIDER", "demo")
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-provider-key")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    settings = Settings.from_env()
+    assert settings.llm_model == "gemini-3.8-flash"
+    assert settings.gemini_key == "test-provider-key"
+    monkeypatch.delenv("GEMINI_API_KEY")
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+        Settings.from_env()
+
+
+def test_gemini_key_pattern_redaction():
+    key = "AI" + "za" + "A" * 35
+    assert key not in redact(f"Log accidentally included {key}")
+
+
+def test_gemini_investigation_api_receives_reference_evidence(tmp_path):
+    app = create_app(replace(GEMINI_SETTINGS, database=str(tmp_path / "workspace.db")))
+    record = postmortem_reference(
+        {
+            "Title": "Database pool connection exhaustion",
+            "Company": "Test corp",
+            "Summary": "Replica scaling exhausted database connections.",
+            "URL": "https://example.org/public-report",
+        },
+        "https://example.org/reference.json",
+    )
+    assert app.state.store.import_reference(*record)
+    with TestClient(app) as client:
+        assert client.get("/api/settings").json()["llm_provider"] == "gemini"
+        incident = client.post(
+            "/api/incidents",
+            json={
+                "title": "Database pool connection exhausted",
+                "service": "checkout",
+                "description": "Database connection exhaustion after replica scaling",
+            },
+        ).json()
+        with patch("backend.app.agent.httpx.Client") as factory:
+            post = factory.return_value.__enter__.return_value.post
+            post.return_value = gemini_response({**PLAN, "evidence_refs": [record[0]]})
+            investigation = client.post(f"/api/incidents/{incident['id']}/investigate", json={})
+            assert investigation.status_code == 200
+            result = investigation.json()["analysis"]
+            assert result["planner"] == "gemini" and result["model"] == "gemini-3.8-flash-001"
+            assert result["memory_provider"] == "demo"  # no claim of a live Hindsight run
+            assert result["evidence"][0]["reference"] is True
+            sent = json.loads(post.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"])
+            assert sent["evidence"][0]["source_id"] == record[0]
+            assert "example.org/public-report" in sent["evidence"][0]["text"]
