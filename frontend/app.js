@@ -76,6 +76,7 @@ function compare() {
 }
 function settings() {
   const s = state.settings;
+  if (s.browser_demo) return head('DEMO CONFIGURATION', 'Browser demo settings', 'The public demo uses synthetic data and stores its changes only in this browser.') + `<div class="two-col"><section class="panel content-panel"><h2>Memory connection</h2><dl><dt>Provider</dt><dd>Local browser simulation</dd><dt>Hindsight</dt><dd>Not connected</dd><dt>Planner</dt><dd>Deterministic demo</dd></dl><button class="button secondary" data-health>Check demo connection</button><div id="health-result" role="status"></div><div class="hypothesis"><strong>Run the real AI agent</strong><p>Use the FastAPI application in the repository with a configured Hindsight bank and model provider. No API keys are accepted by this public demo.</p><a class="text-link" href="https://github.com/bharath0757/RecallOps-AI">View the GitHub repository</a></div></section><section class="panel content-panel"><h2>Local demo data</h2><p>Only use fictional incident data. Records are stored in this browser and are not synchronized with other devices or Hindsight.</p><button class="button secondary" data-seed>Load synthetic demo incidents</button><p>Remove all incidents, investigations and memories created in this browser.</p><button class="button secondary" data-reset>Reset browser demo</button></section></div>`;
   return head('WORKSPACE CONFIGURATION', 'Connections & settings', 'Credentials stay on the server. Application access keys stay in this tab’s memory.') + `<div class="two-col"><section class="panel content-panel"><h2>Memory connection</h2><dl><dt>Provider</dt><dd>${esc(s.memory_provider || 'Unavailable')}</dd><dt>Bank</dt><dd>${esc(s.bank || '—')}</dd><dt>Planner</dt><dd>${esc(s.llm_provider || 'none')}</dd><dt>Configured model</dt><dd>${esc(s.model || '—')}</dd></dl><button class="button secondary" data-health>Test memory connection ↗</button><div id="health-result" role="status"></div><div class="hypothesis"><strong>Enable real Hindsight</strong><p>Install requirements-hindsight.txt, set MEMORY_PROVIDER=hindsight, HINDSIGHT_URL, HINDSIGHT_BANK and the server API key in .env, then restart the backend.</p></div></section><section class="panel content-panel"><h2>Application access</h2><p class="muted">If the server requires authentication, enter the APP_API_KEY provided by your workspace administrator.</p><form id="auth-form"><label>Application API key<input type="password" name="key" autocomplete="off" required></label><button class="button primary">Connect workspace →</button></form><div class="hypothesis"><strong>Operating mode</strong><p>Demo mode uses local lexical retrieval and an explicitly labeled simulator. Hindsight mode calls Retain, Recall and Reflect through the official client. Configure Ollama or Groq for model-generated investigation plans.</p></div></section></div>`;
 }
 function currentPage() { const name = location.hash.slice(1).split('/')[0]; return titles[name] ? name : 'overview'; }
@@ -86,6 +87,11 @@ function render() {
   document.querySelectorAll('nav a').forEach(a => { a.classList.toggle('active', a.dataset.page === page); if (a.dataset.page === page) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   $('#mode').textContent = state.settings.memory_provider === 'hindsight' ? 'Hindsight mode' : 'Offline demo mode';
   $('#main').innerHTML = ({ overview, incidents: incidentPage, memories, history, analytics, compare, settings })[page]();
+  if (state.settings.browser_demo) {
+    $('#mode').textContent = 'Browser demo · Hindsight offline';
+    const sync = document.querySelector('[data-sync]');
+    if (sync) { sync.disabled = true; sync.textContent = 'Browser-local memory only'; }
+  }
 }
 async function refresh() {
   const version = ++renderVersion;
@@ -105,6 +111,11 @@ async function action(button, label, task) {
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.hasAttribute('data-reset')) {
+    if (!window.confirm('Remove all RecallOps demo data stored in this browser?')) return;
+    await action(button, 'Resetting…', async () => { await api('/demo/reset', {}); state.selected = null; state.comparison = null; await refresh(); toast('Browser demo reset.'); });
+    return;
+  }
   if (button.hasAttribute('data-new')) { $('#new-incident').showModal(); return; }
   if (button.hasAttribute('data-close')) { $('#new-incident').close(); return; }
   if (button.dataset.open) { state.selected = button.dataset.open; location.hash = 'incidents'; render(); return; }

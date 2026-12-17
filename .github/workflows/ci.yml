@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check frontend/app.js && node --check frontend/api.js
+      - run: node scripts/test_browser_demo.mjs && node scripts/build_vercel.mjs
       - run: python scripts/evaluate.py
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python scripts/browser_playwright.py
