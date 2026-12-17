@@ -35,7 +35,10 @@ class Plan(StrictModel):
     steps: list[str] = Field(min_length=1, max_length=8)
     cautions: list[str] = Field(default_factory=list, max_length=8)
 
-    @field_validator("steps", "cautions")
+    evidence_refs: list[str] = Field(default_factory=list, max_length=20)
+    alternative_hypotheses: list[str] = Field(default_factory=list, max_length=2)
+
+    @field_validator("steps", "cautions", "alternative_hypotheses", "evidence_refs")
     @classmethod
     def bounded_items(cls, values):
         if any(not v.strip() or len(v) > 2000 for v in values):

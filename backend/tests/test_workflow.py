@@ -1,5 +1,8 @@
 """Workflow, isolation, concurrency, security and provider failure contracts."""
 
+import os
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -27,9 +30,19 @@ FEEDBACK = {
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(Settings(database=str(tmp_path / "db.sqlite")))
-    with TestClient(app) as client:
-        yield client
+    url = os.getenv("TEST_DATABASE_URL", "")
+    schema = "test_" + uuid4().hex
+    app = create_app(Settings(database=str(tmp_path / "db.sqlite"), database_url=url), schema=schema)
+    try:
+        with TestClient(app) as client:
+            yield client
+    finally:
+        if url:
+            import psycopg
+            from psycopg import sql
+
+            with psycopg.connect(url) as connection:
+                connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 
 
 def test_full_learning_loop_and_comparison(client):
@@ -77,7 +90,10 @@ def test_failed_feedback_can_be_revised(client):
         f"/api/incidents/{i['id']}/feedback", json={**FEEDBACK, "version": failure["incident"]["version"]}
     ).json()
     assert result["incident"]["status"] == "resolved"
-    assert len(client.get("/api/memories").json()) == 1
+    memories = client.get("/api/memories").json()
+    assert len(memories) == 2
+    assert [(m["attempt"], m["payload"]["outcome"]) for m in memories] == [(2, "resolved"), (1, "failed")]
+    assert len({m["id"] for m in memories}) == 2
 
 
 def test_failed_retention_persists_and_retries(client, monkeypatch):
