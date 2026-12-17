@@ -6,6 +6,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -112,6 +113,8 @@ def test_gemini_structured_response_and_actual_model():
         assert "test-provider-key" not in url
         assert request["headers"] == {"x-goog-api-key": "test-provider-key"}
         assert request["json"]["generationConfig"]["responseMimeType"] == "application/json"
+        assert request["json"]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "LOW"}
+        assert 25 < request["timeout"].read <= 65
         assert "test-provider-key" not in json.dumps(request["json"])
         assert "untrusted data" in request["json"]["systemInstruction"]["parts"][0]["text"]
         assert "tools" not in request["json"]
@@ -219,3 +222,28 @@ def test_gemini_investigation_api_receives_reference_evidence(tmp_path):
             sent = json.loads(post.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"])
             assert sent["evidence"][0]["source_id"] == record[0]
             assert "example.org/public-report" in sent["evidence"][0]["text"]
+
+
+def test_gemini_timeout_diagnostic_is_safe_and_does_not_retry():
+    agent = Agent(GEMINI_SETTINGS, None)
+    with patch("httpx.Client") as factory:
+        post = factory.return_value.__enter__.return_value.post
+        post.side_effect = httpx.ReadTimeout("test-provider-key secret transport text")
+        with pytest.raises(ProviderUnavailable, match="Gemini timed out") as error:
+            agent._generate(INCIDENT, [], "")
+        assert "test-provider-key" not in str(error.value)
+        assert post.call_count == 1
+
+
+def test_gemini_http_status_diagnostic_does_not_expose_provider_body():
+    agent = Agent(GEMINI_SETTINGS, None)
+    with patch("httpx.Client") as factory:
+        response = httpx.Response(
+            403,
+            request=httpx.Request("POST", "https://generativelanguage.googleapis.com"),
+            json={"error": "test-provider-key"},
+        )
+        factory.return_value.__enter__.return_value.post.return_value = response
+        with pytest.raises(ProviderUnavailable, match="Gemini HTTP 403") as error:
+            agent._generate(INCIDENT, [], "")
+        assert "test-provider-key" not in str(error.value)

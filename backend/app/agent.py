@@ -1,6 +1,7 @@
 """Bounded advisory planning; no infrastructure tools or shell access."""
 
 import json
+import logging
 import re
 import time
 
@@ -10,6 +11,9 @@ from pydantic import ValidationError
 from .memory import ProviderUnavailable, tokens
 from .models import Plan
 from .security import redact
+
+LOG = logging.getLogger("recallops.planner")
+GEMINI_BUDGET_SECONDS = 85
 
 SYSTEM = """You are RecallOps, an incident investigation assistant. Return JSON with summary,
 hypothesis (top-ranked possible root cause), alternative_hypotheses (up to 2 ranked alternatives),
@@ -21,19 +25,22 @@ Mention failed previous fixes where relevant. Never claim an incident is resolve
 Do not fabricate history or cite evidence not provided. Require human verification."""
 
 
-def gemini_request(client, settings, model, messages):
+def gemini_request(client, settings, model, messages, timeout):
     # Fixed provider origin and header-based credentials. No tools, redirects or cross-provider fallback.
+    generation = {"maxOutputTokens": 4000, "responseMimeType": "application/json"}
+    if model == "gemini-3.8-flash" or model.startswith("gemini-3.8-flash-"):
+        # This model supports low/medium/high. Low leaves more of the bounded
+        # output budget for the structured advisory plan and reduces latency.
+        generation["thinkingConfig"] = {"thinkingLevel": "LOW"}
     response = client.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": settings.gemini_key},
         json={
             "systemInstruction": {"parts": [{"text": SYSTEM}]},
             "contents": [{"role": "user", "parts": [{"text": m["content"]} for m in messages[1:]]}],
-            "generationConfig": {
-                "maxOutputTokens": 4000,
-                "responseMimeType": "application/json",
-            },
+            "generationConfig": generation,
         },
+        timeout=timeout,
     )
     response.raise_for_status()
     body = response.json()
@@ -144,6 +151,8 @@ class Agent:
         ):
             models.append(self.settings.fallback_model)
         repairs = 0
+        deadline = time.monotonic() + GEMINI_BUDGET_SECONDS
+        failure = "Model request failed or returned an invalid plan. Check provider settings and retry."
         try:
             with httpx.Client(timeout=httpx.Timeout(25, connect=5), follow_redirects=False) as client:
                 for model in models:
@@ -165,7 +174,17 @@ class Agent:
                                 response.raise_for_status()
                                 text = response.json()["message"]["content"]
                             elif self.settings.llm_provider == "gemini":
-                                text, actual_model = gemini_request(client, self.settings, model, messages)
+                                remaining = deadline - time.monotonic()
+                                if remaining < 1:
+                                    failure = "Gemini exhausted its bounded generation deadline. Retry later."
+                                    break
+                                text, actual_model = gemini_request(
+                                    client,
+                                    self.settings,
+                                    model,
+                                    messages,
+                                    httpx.Timeout(min(65, remaining), connect=min(5, remaining)),
+                                )
                             else:
                                 response = client.post(
                                     "https://api.groq.com/openai/v1/chat/completions",
@@ -181,16 +200,33 @@ class Agent:
                                 response.raise_for_status()
                                 text = response.json()["choices"][0]["message"]["content"]
                         except httpx.HTTPStatusError as exc:
-                            if exc.response.status_code == 429 and not rate_retry:
+                            status = exc.response.status_code
+                            LOG.warning("planner provider=%s status=%d", self.settings.llm_provider, status)
+                            if self.settings.llm_provider == "gemini":
+                                failure = f"Gemini HTTP {status}. Check provider access, model availability and quota."
+                            if status == 429 and not rate_retry:
                                 rate_retry = True
                                 time.sleep(1)
                                 continue
                             break
-                        except (httpx.HTTPError, KeyError, ValueError, TypeError, IndexError, AttributeError):
+                        except httpx.TimeoutException:
+                            LOG.warning("planner provider=%s timeout", self.settings.llm_provider)
+                            if self.settings.llm_provider == "gemini":
+                                failure = "Gemini timed out before returning a complete plan. Retry later."
+                            break
+                        except (httpx.HTTPError, KeyError, ValueError, TypeError, IndexError, AttributeError) as exc:
+                            LOG.warning(
+                                "planner provider=%s response_error=%s", self.settings.llm_provider, type(exc).__name__
+                            )
                             break
                         try:
                             return parse_plan(text, memories), actual_model
                         except (ValidationError, ValueError, TypeError) as exc:
+                            LOG.warning(
+                                "planner provider=%s validation_error=%s",
+                                self.settings.llm_provider,
+                                type(exc).__name__,
+                            )
                             if repairs >= 2:
                                 break
                             repairs += 1
@@ -211,9 +247,7 @@ class Agent:
                             ]
         except httpx.HTTPError:
             pass
-        raise ProviderUnavailable(
-            "Model request failed or returned an invalid plan. Check provider settings and retry."
-        )
+        raise ProviderUnavailable(failure)
 
     def investigate(self, incident, use_memory=True):
         started = time.monotonic()
