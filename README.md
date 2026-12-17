@@ -1,6 +1,8 @@
 # RecallOps AI
 
-**Incident intelligence that remembers what worked, what failed, and why.** Built by **GB Solutions** for HackwithHyderabad 4.0 — AI Agents That Learn Using Hindsight.
+**Incident intelligence that remembers what worked, what failed, and why.** Built by **Zero Lantency** for HackwithHyderabad 4.0 — AI Agents That Learn Using Hindsight.
+
+**Team members:** G.Bharath, Abdul Yusuf, H.Vasu.
 
 On-call engineers repeatedly rediscover the same causes, fixes and failure modes. RecallOps captures engineer-reported outcomes as persistent experiences, retrieves relevant history for subsequent incidents and produces read-only diagnostic plans with evidence provenance. It never executes infrastructure changes.
 

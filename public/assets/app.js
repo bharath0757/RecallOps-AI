@@ -97,7 +97,7 @@ function currentPage() { const name = location.hash.slice(1).split('/')[0]; retu
 function render() {
   if (!authenticated) {
     $('#mode').textContent = 'Sign in';
-    $('#main').innerHTML = `<section class="panel content-panel login-card"><h1>Sign in to RecallOps AI</h1><p>Enter the administrator or judge access key supplied by GB Solutions.</p><form id="auth-form"><label>Workspace access key<input name="key" type="password" autocomplete="off" required></label><button class="button primary" type="submit">Sign in</button></form></section>`;
+    $('#main').innerHTML = `<section class="panel content-panel login-card"><h1>Sign in to RecallOps AI</h1><p>Enter the administrator or judge access key supplied by Zero Lantency.</p><form id="auth-form"><label>Workspace access key<input name="key" type="password" autocomplete="off" required></label><button class="button primary" type="submit">Sign in</button></form></section>`;
     return;
   }
   const page = currentPage();

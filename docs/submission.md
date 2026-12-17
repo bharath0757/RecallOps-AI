@@ -1,5 +1,7 @@
 # HackwithHyderabad 4.0 handoff
 
+**Team Zero Lantency:** G.Bharath, Abdul Yusuf, H.Vasu.
+
 The supplied problem statement requires Hindsight, Band AI Desktop, a clean GitHub repository, a demo video, a live demo, an explanation of Hindsight use, and individual articles, social posts and videos under the official content guide.
 
 The repo includes the implementation, tests, architecture and a demo script. The content guide's full requirements were not in the supplied PDF; follow the organizer's actual guide before publishing. Band AI use and each member's publication must be completed by the team; code cannot satisfy them automatically.
