@@ -36,9 +36,20 @@ def test_hindsight_contract():
     constructor.return_value.__enter__.return_value = fake
     with patch.dict(sys.modules, {"hindsight_client": SimpleNamespace(Hindsight=constructor)}):
         memory = HindsightMemory(Settings())
-        evidence = memory.recall("pool failure")
-        assert evidence[0]["id"] == "memory-1"
-        assert "pool" in memory.reflect("pool", evidence)
+        with patch("backend.app.memory.LOG") as logger:
+            evidence = memory.recall("pool failure")
+            assert evidence[0]["id"] == "memory-1"
+            assert "pool" in memory.reflect("pool", evidence)
+            assert logger.info.call_args_list[0].args == (
+                "hindsight recall completed evidence_count=%d linked_sources=%d",
+                1,
+                1,
+            )
+            assert logger.info.call_args_list[1].args == (
+                "hindsight reflect completed nonempty=%s evidence_count=%d",
+                True,
+                1,
+            )
         assert evidence[0]["source_id"] == "INC-1"
         assert evidence[0]["outcome"] == "resolved"
         assert evidence[0]["service"] == "billing"

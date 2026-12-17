@@ -1,10 +1,17 @@
 """Official Hindsight adapter, plus clearly labeled offline lexical simulation."""
 
+import logging
 import re
 import threading
 from contextlib import contextmanager
 
 from .security import redact
+
+LOG = logging.getLogger("recallops.memory")
+if not LOG.handlers:
+    LOG.addHandler(logging.StreamHandler())
+LOG.setLevel(logging.INFO)
+LOG.propagate = False
 
 
 class ProviderUnavailable(Exception):
@@ -166,6 +173,11 @@ class HindsightMemory:
                 if len(evidence) >= 8:
                     break
             # Preserve the provider's relevance order after deduplication.
+            LOG.info(
+                "hindsight recall completed evidence_count=%d linked_sources=%d",
+                len(evidence),
+                len({item["source_id"] for item in evidence if item["source_id"]}),
+            )
             return evidence
 
     def reflect(self, query, memories):
@@ -180,7 +192,11 @@ class HindsightMemory:
                 tags_match="all_strict",
                 context=REFLECT_CONTEXT,
             )
-            return redact(response.text[:12000])
+            reflection = redact(response.text[:12000])
+            LOG.info(
+                "hindsight reflect completed nonempty=%s evidence_count=%d", bool(reflection.strip()), len(memories)
+            )
+            return reflection
 
     def retain(self, memory):
         payload = memory["payload"]

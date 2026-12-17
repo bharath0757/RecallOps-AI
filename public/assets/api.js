@@ -12,7 +12,12 @@ export async function api(path, body) {
       headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'X-API-Key': apiKey } : {}), ...(workspace ? { 'X-Workspace': workspace } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: controller.signal,
     });
-    const result = await response.json();
+    let result;
+    try { result = await response.json(); }
+    catch {
+      if (!response.ok) { const error = new Error(`Backend HTTP ${response.status}. Please retry when the provider is available.`); error.status = response.status; throw error; }
+      throw new Error('The backend returned an invalid response.');
+    }
     if (!response.ok) {
       if (response.status === 401) { const error = new Error('Enter a valid workspace access key.'); error.status = 401; throw error; }
       const message = typeof result.detail === 'string' ? result.detail : 'Check the form fields and try again.';
