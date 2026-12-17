@@ -1,0 +1,98 @@
+[
+  {
+    "id": "DEMO-1001",
+    "incident": {
+      "title": "Database pool exhausted after rollout",
+      "service": "billing-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: requests timed out after scaling replicas. Database connection pool exhausted across billing workers.",
+      "logs": "[synthetic] PoolTimeout: connection pool exhausted; active=100 max_connections=100"
+    },
+    "feedback": {
+      "outcome": "resolved",
+      "root_cause": "Each replica opened 40 connections; aggregate pool exceeded the database limit.",
+      "resolution": "Reduced per-replica pool to fit the shared connection budget, verified in staging, then rolled out gradually.",
+      "failed_attempts": "Restarting workers temporarily cleared symptoms but did not fix aggregate connection pressure.",
+      "duration_minutes": 34
+    }
+  },
+  {
+    "id": "DEMO-1002",
+    "incident": {
+      "title": "Checkout timeouts after replica scaling",
+      "service": "checkout-api",
+      "severity": "critical",
+      "environment": "production",
+      "description": "Synthetic: checkout requests time out after deployment increased replicas from two to six. Suspect database connection pressure.",
+      "logs": "[synthetic] PoolTimeout: connection pool exhausted\n[synthetic] database: remaining connection slots are reserved"
+    },
+    "feedback": null
+  },
+  {
+    "id": "DEMO-1003",
+    "incident": {
+      "title": "Redis cache eviction increases API latency",
+      "service": "catalog-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: catalog response latency increased while Redis cache memory reached its configured limit.",
+      "logs": "[synthetic] redis used_memory=512MB evicted_keys=4200"
+    },
+    "feedback": {
+      "outcome": "resolved",
+      "root_cause": "A new cache key pattern had no expiry and exhausted the Redis memory budget.",
+      "resolution": "Applied bounded TTL to new keys and validated cache hit rate and memory stabilization.",
+      "failed_attempts": "Increasing application worker count increased downstream load.",
+      "duration_minutes": 48
+    }
+  },
+  {
+    "id": "DEMO-1004",
+    "incident": {
+      "title": "Session validation fails after key rotation",
+      "service": "auth-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: session tokens were rejected after a signing key rotation across regions.",
+      "logs": "[synthetic] JWT verification failed: unknown key id"
+    },
+    "feedback": {
+      "outcome": "resolved",
+      "root_cause": "A regional verifier had a stale signing-key cache.",
+      "resolution": "Refreshed the verifier key cache and confirmed rotation overlap before retiring the old key.",
+      "failed_attempts": "Restarting the gateway did not refresh the verifier cache.",
+      "duration_minutes": 22
+    }
+  },
+  {
+    "id": "DEMO-1005",
+    "incident": {
+      "title": "Queue backlog grows during batch import",
+      "service": "worker-service",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: a large import triggered queue growth and delayed user notifications.",
+      "logs": "[synthetic] consumer_lag=18000 retries=640"
+    },
+    "feedback": {
+      "outcome": "resolved",
+      "root_cause": "Workers retried poison messages without a retry budget.",
+      "resolution": "Introduced bounded retries and isolated failing payloads in a dead-letter queue after review.",
+      "failed_attempts": "Adding consumers did not eliminate poison-message retries.",
+      "duration_minutes": 61
+    }
+  },
+  {
+    "id": "DEMO-1006",
+    "incident": {
+      "title": "Catalog cache misses after release",
+      "service": "catalog-api",
+      "severity": "high",
+      "environment": "production",
+      "description": "Synthetic: new catalog release sees elevated Redis cache misses and slow database queries.",
+      "logs": "[synthetic] cache_miss_rate=0.82 redis memory pressure"
+    },
+    "feedback": null
+  }
+]
