@@ -17,7 +17,10 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         server = uvicorn.Server(
             uvicorn.Config(
-                create_app(Settings(database=temp + "/browser.db")), host="127.0.0.1", port=8099, log_level="error"
+                create_app(Settings(database=temp + "/browser.db", origins=("http://127.0.0.1:8099",))),
+                host="127.0.0.1",
+                port=8099,
+                log_level="error",
             )
         )
         thread = threading.Thread(target=server.run, daemon=True)

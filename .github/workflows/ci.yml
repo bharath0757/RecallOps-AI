@@ -22,3 +22,11 @@ jobs:
       - run: python scripts/evaluate.py
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python scripts/browser_playwright.py
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t recallops:test .
+      - run: |
+          docker run -d --name recallops-test -p 127.0.0.1:8100:8000 recallops:test
+          curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:8100/healthz

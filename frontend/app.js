@@ -84,7 +84,7 @@ function render() {
   $('#breadcrumb').textContent = titles[page];
   document.title = `${titles[page]} · RecallOps AI`;
   document.querySelectorAll('nav a').forEach(a => { a.classList.toggle('active', a.dataset.page === page); if (a.dataset.page === page) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  $('#mode').textContent = state.settings.memory_provider === 'hindsight' ? 'Hindsight connected mode' : 'Offline demo mode';
+  $('#mode').textContent = state.settings.memory_provider === 'hindsight' ? 'Hindsight mode' : 'Offline demo mode';
   $('#main').innerHTML = ({ overview, incidents: incidentPage, memories, history, analytics, compare, settings })[page]();
 }
 async function refresh() {
